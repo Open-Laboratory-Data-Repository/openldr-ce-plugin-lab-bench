@@ -1,0 +1,84 @@
+use crate::laboratory::*;
+use serde_json::{json, Value};
+pub fn get() -> Answer {
+    let found =
+        read(json!({"table":"lab_setup","where":[eq("id",&json!("laboratory"))],"limit":1}))?;
+    let mut settings = found["rows"].get(0).cloned().unwrap_or_else(
+        || json!({"id":"laboratory","revision":0,"conditions":[],"reasons":[],"performer":null}),
+    );
+    for key in ["conditions", "reasons", "referrals", "corrective", "grades"] {
+        let mut raw = if matches!(key, "reasons" | "conditions") {
+            settings[key].clone()
+        } else {
+            settings["reason_catalogs"][key].clone()
+        };
+        if raw.is_null() || (settings["reason_catalogs"].is_null() && raw == json!([])) {
+            raw = crate::settings_lists::defaults(key);
+        }
+        let items = crate::settings_lists::entries(&raw, key == "conditions")?;
+        settings[key] = json!(items
+            .iter()
+            .filter(|r| r["active"] == true)
+            .map(|r| &r["display"]["en"])
+            .collect::<Vec<_>>());
+        settings["lists"][key] = json!(items);
+    }
+    Ok(settings)
+}
+fn updated_list(key: &str, input: &Value, previous: &Value) -> Answer {
+    if input["lists"].is_object() {
+        return Ok(json!(crate::settings_lists::entries(
+            &input["lists"][key],
+            key == "conditions"
+        )?));
+    }
+    if input[key].is_null() || input[key] == previous[key] {
+        return Ok(previous["lists"][key].clone());
+    }
+    if previous["lists"][key].as_array().is_some_and(|items| {
+        items.iter().any(|r| {
+            r["code"] != r["display"]["en"]
+                || r["active"] != true
+                || r["sampleTypes"].as_array().is_some_and(|t| !t.is_empty())
+                || r["display"].as_object().is_some_and(|m| m.len() > 1)
+        })
+    }) {
+        return Err("Edit this list in Settings to preserve the configured entries.".into());
+    }
+    Ok(json!(crate::settings_lists::entries(
+        &input[key],
+        key == "conditions"
+    )?))
+}
+pub fn save(v: &Value, who: &Value) -> Answer {
+    if who["facilities"] != "*" {
+        return Err("Lab-wide settings require an unrestricted administrator.".into());
+    }
+    let previous = get()?;
+    if previous["revision"] != v["revision"] {
+        return Err("Settings changed. Reopen Settings.".into());
+    }
+    let performer = if let Some(id) = v["facility"].as_str() {
+        let r = ce("facilities.get", json!({"id":id}))?;
+        if !r["facilityCode"].is_string() {
+            return Err("The performing lab needs a facility code.".into());
+        }
+        json!({"id":r["id"],"name":r["name"],"code":r["facilityCode"]})
+    } else {
+        Value::Null
+    };
+    let mut values = json!({"revision":previous["revision"].as_i64().unwrap_or(0)+1,"conditions":updated_list("conditions",v,&previous)?,"reasons":updated_list("reasons",v,&previous)?,"performer":performer,"author":who["displayName"],"auto_release":v["autoRelease"].as_bool().or(previous["auto_release"].as_bool()).unwrap_or(false),"self_review":v["selfReview"].as_bool().or(previous["self_review"].as_bool()).unwrap_or(false)});
+    values["reason_catalogs"] = json!({"referrals":updated_list("referrals",v,&previous)?,"corrective":updated_list("corrective",v,&previous)?,"grades":updated_list("grades",v,&previous)?});
+    let step = if previous["revision"] == 0 {
+        values["id"] = json!("laboratory");
+        insert("lab_setup", values)
+    } else {
+        json!({"op":"update","table":"lab_setup","key":{"id":"laboratory"},"where":[eq("revision",&v["revision"])],"expect":1,"set":values})
+    };
+    write(vec![step])?;
+    get()
+}
+
+pub fn choice(key: &str, input: &Value) -> Answer {
+    crate::settings_lists::resolve(&get()?["lists"][key], input)
+}

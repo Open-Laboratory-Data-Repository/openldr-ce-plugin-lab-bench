@@ -1,0 +1,287 @@
+{
+  "lists": [
+    {
+      "list": "reasons",
+      "code": "clerical-mistake",
+      "sort": 1,
+      "display": {
+        "en": "Clerical mistake",
+        "fr": "Erreur administrative",
+        "pt": "Erro administrativo"
+      }
+    },
+    {
+      "list": "reasons",
+      "code": "form-incomplete",
+      "sort": 2,
+      "display": {
+        "en": "Form incomplete",
+        "fr": "Formulaire incomplet",
+        "pt": "Formulário incompleto"
+      }
+    },
+    {
+      "list": "reasons",
+      "code": "form-unreadable",
+      "sort": 3,
+      "display": {
+        "en": "Form not readable",
+        "fr": "Formulaire illisible",
+        "pt": "Formulário ilegível"
+      }
+    },
+    {
+      "list": "reasons",
+      "code": "wrong-patient-details",
+      "sort": 4,
+      "display": {
+        "en": "Wrong patient details",
+        "fr": "Informations du patient erronées",
+        "pt": "Dados do paciente errados"
+      }
+    },
+    {
+      "list": "conditions",
+      "code": "AUT",
+      "sort": 1,
+      "display": {
+        "en": "Autolyzed",
+        "fr": "Autolysé",
+        "pt": "Autolisada"
+      }
+    },
+    {
+      "list": "conditions",
+      "code": "CLOT",
+      "sort": 2,
+      "display": {
+        "en": "Clotted",
+        "fr": "Coagulé",
+        "pt": "Coagulada"
+      }
+    },
+    {
+      "list": "conditions",
+      "code": "CON",
+      "sort": 3,
+      "display": {
+        "en": "Contaminated",
+        "fr": "Contaminé",
+        "pt": "Contaminada"
+      }
+    },
+    {
+      "list": "conditions",
+      "code": "COOL",
+      "sort": 4,
+      "display": {
+        "en": "Cool",
+        "fr": "Réfrigéré",
+        "pt": "Refrigerada"
+      }
+    },
+    {
+      "list": "conditions",
+      "code": "FROZ",
+      "sort": 5,
+      "display": {
+        "en": "Frozen",
+        "fr": "Congelé",
+        "pt": "Congelada"
+      }
+    },
+    {
+      "list": "conditions",
+      "code": "HEM",
+      "sort": 6,
+      "display": {
+        "en": "Hemolyzed",
+        "fr": "Hémolysé",
+        "pt": "Hemolisada"
+      }
+    },
+    {
+      "list": "conditions",
+      "code": "LIVE",
+      "sort": 7,
+      "display": {
+        "en": "Live",
+        "fr": "Vivant",
+        "pt": "Viva"
+      }
+    },
+    {
+      "list": "conditions",
+      "code": "ROOM",
+      "sort": 8,
+      "display": {
+        "en": "Room temperature",
+        "fr": "Température ambiante",
+        "pt": "Temperatura ambiente"
+      }
+    },
+    {
+      "list": "conditions",
+      "code": "SNR",
+      "sort": 9,
+      "display": {
+        "en": "Sample not received",
+        "fr": "Échantillon non reçu",
+        "pt": "Amostra não recebida"
+      }
+    },
+    {
+      "list": "conditions",
+      "code": "CFU",
+      "sort": 10,
+      "display": {
+        "en": "Centrifuged",
+        "fr": "Centrifugé",
+        "pt": "Centrifugada"
+      }
+    },
+    {
+      "list": "reasons",
+      "code": "RECHECK",
+      "sort": 5,
+      "display": {
+        "en": "Verification needed",
+        "fr": "Vérification nécessaire",
+        "pt": "Verificação necessária"
+      },
+      "requiresDetail": false
+    },
+    {
+      "list": "reasons",
+      "code": "CORRECTION",
+      "sort": 6,
+      "display": {
+        "en": "Correction required",
+        "fr": "Correction nécessaire",
+        "pt": "Correção necessária"
+      },
+      "requiresDetail": false
+    },
+    {
+      "list": "reasons",
+      "code": "OTHER",
+      "sort": 7,
+      "display": {
+        "en": "Other",
+        "fr": "Autre",
+        "pt": "Outro"
+      },
+      "requiresDetail": true
+    },
+    {
+      "list": "referrals",
+      "code": "UNAVAILABLE",
+      "sort": 1,
+      "display": {
+        "en": "Test unavailable locally",
+        "fr": "Analyse indisponible sur place",
+        "pt": "Análise indisponível localmente"
+      },
+      "requiresDetail": false
+    },
+    {
+      "list": "referrals",
+      "code": "CONFIRM",
+      "sort": 2,
+      "display": {
+        "en": "Confirmation requested",
+        "fr": "Confirmation demandée",
+        "pt": "Confirmação solicitada"
+      },
+      "requiresDetail": false
+    },
+    {
+      "list": "referrals",
+      "code": "WITHDRAWN",
+      "sort": 3,
+      "display": {
+        "en": "Referral withdrawn",
+        "fr": "Demande de transfert retirée",
+        "pt": "Encaminhamento retirado"
+      },
+      "requiresDetail": false
+    },
+    {
+      "list": "referrals",
+      "code": "OTHER",
+      "sort": 4,
+      "display": {
+        "en": "Other",
+        "fr": "Autre",
+        "pt": "Outro"
+      },
+      "requiresDetail": true
+    },
+    {
+      "list": "corrective",
+      "code": "REPEAT",
+      "sort": 1,
+      "display": {
+        "en": "Repeat measurement",
+        "fr": "Répéter la mesure",
+        "pt": "Repetir a medição"
+      },
+      "requiresDetail": false
+    },
+    {
+      "list": "corrective",
+      "code": "RECALIBRATE",
+      "sort": 2,
+      "display": {
+        "en": "Recalibrate instrument",
+        "fr": "Recalibrer l’instrument",
+        "pt": "Recalibrar o instrumento"
+      },
+      "requiresDetail": false
+    },
+    {
+      "list": "corrective",
+      "code": "OTHER",
+      "sort": 3,
+      "display": {
+        "en": "Other",
+        "fr": "Autre",
+        "pt": "Outro"
+      },
+      "requiresDetail": true
+    },
+    {
+      "list": "grades",
+      "code": "SAT",
+      "sort": 1,
+      "display": {
+        "en": "Satisfactory",
+        "fr": "Satisfaisant",
+        "pt": "Satisfatório"
+      },
+      "requiresDetail": false
+    },
+    {
+      "list": "grades",
+      "code": "UNSAT",
+      "sort": 2,
+      "display": {
+        "en": "Unsatisfactory",
+        "fr": "Insatisfaisant",
+        "pt": "Insatisfatório"
+      },
+      "requiresDetail": false
+    },
+    {
+      "list": "grades",
+      "code": "OTHER",
+      "sort": 3,
+      "display": {
+        "en": "Other",
+        "fr": "Autre",
+        "pt": "Outro"
+      },
+      "requiresDetail": true
+    }
+  ]
+}

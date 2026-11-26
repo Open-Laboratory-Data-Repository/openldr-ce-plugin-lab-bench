@@ -1,0 +1,182 @@
+use crate::laboratory::*;
+use serde_json::{json, Value};
+
+pub fn run(v: &Value, who: &Value) -> Answer {
+    let r = row("specimens", &v["id"])?;
+    let revision = r["revision"].as_i64().ok_or("Missing revision.")?;
+    if v["revision"] != revision {
+        return Err("Record changed. Reopen the referral.".into());
+    }
+    let action = text(v, "action", 32)?;
+    let mut referral = r["referral"].clone();
+    let choice = if matches!(action, "dispatch" | "recall") {
+        crate::setup::choice("referrals", &v["reasonChoice"])?
+    } else {
+        Value::Null
+    };
+    let (next, note) = match (r["stage"].as_str(), action) {
+        (Some("received"), "dispatch") => {
+            let dest = ce("facilities.get", json!({"id":text(v,"destination",200)?}))?;
+            if dest["id"] == r["facility"] {
+                return Err("Choose another facility.".into());
+            }
+            let reason = choice["label"].as_str().unwrap();
+            referral = json!({"id":hash(json!(["referral",r["id"],revision])),"destination":dest["id"],"site":dest["name"],"facility_code":dest["facilityCode"],"source":r["site"],"tracking":text(v,"tracking",160)?,"reason":reason,"reasonChoice":choice});
+            (
+                "referred",
+                format!("{} · {}", dest["name"].as_str().unwrap_or(""), reason),
+            )
+        }
+        (Some("referred"), "acknowledge") => {
+            ("referral_testing", text(v, "reference", 180)?.to_owned())
+        }
+        (Some("referral_testing"), "record_return") => {
+            let summary = text(v, "summary", 4000)?;
+            referral["summary"] = json!(summary);
+            referral["external_report"] = json!(text(v, "reference", 180)?);
+            (
+                "referral_returned",
+                v["reference"].as_str().unwrap().to_owned(),
+            )
+        }
+        (Some("referral_returned"), "transcribe") => (
+            "running",
+            "Reference report received for local verification".into(),
+        ),
+        (Some("referred"), "recall") => ("received", choice["label"].as_str().unwrap().to_owned()),
+        _ => return Err("This referral cannot take that action at its current stage.".into()),
+    };
+    referral["updated_at"] = json!(chrono::Utc::now().to_rfc3339());
+    if action == "acknowledge" {
+        referral["external_accession"] = v["reference"].clone();
+    }
+    let mut audit = event(&r, revision + 1, who, action, &note);
+    audit["values"]["reason_choice"] = choice;
+    write(vec![
+        update(
+            &r,
+            json!({"stage":next,"referral":referral,"revision":revision+1,"owner":who["userId"],"owner_name":who["displayName"]}),
+        ),
+        audit,
+    ])?;
+    Ok(json!({"stage":next,"referral":referral}))
+}
+
+const DISPATCH: &str = "openldr.laboratory.referral.v1";
+const RETURN: &str = "openldr.laboratory.return.v1";
+pub fn packet(op: &str, v: &Value, who: &Value) -> Answer {
+    if op == "referral_receive" {
+        let p = &v["packet"];
+        if p["kind"] != DISPATCH {
+            return Err("Choose a Laboratory dispatch file.".into());
+        }
+        let key = text(p, "referral", 64)?;
+        if key.len() != 64 || !key.bytes().all(|b| b.is_ascii_hexdigit()) {
+            return Err("Invalid referral ID.".into());
+        }
+        let site = ce("facilities.get", json!({"id":text(v,"facility",200)?}))?;
+        if !p["destination"].is_string() || site["facilityCode"] != p["destination"] {
+            return Err("The receiving facility code must match the dispatch.".into());
+        }
+        let patient = ce(
+            "patients.get",
+            json!({"pluginRef":text(v,"patientRef",200)?}),
+        )?;
+        if p["birthDate"].is_string()
+            && patient["birthDate"].is_string()
+            && p["birthDate"] != patient["birthDate"]
+        {
+            return Err(
+                "Patient birth dates differ. Resolve the identity before receiving.".into(),
+            );
+        }
+        let test = ce("testCatalog.get", json!({"code":text(v,"test",200)?}))?;
+        if !(p["testCode"].is_string() && p["testCode"] == test["testCode"]
+            || p["loinc"].is_string() && p["loinc"] == test["loinc"])
+        {
+            return Err("Choose the matching catalog test or LOINC code.".into());
+        }
+        let accession = format!("REF-{key}");
+        let found = read(
+            json!({"table":"specimens","where":[eq("accession",&json!(accession)),eq("facility",&site["id"])],"limit":1}),
+        )?;
+        if let Some(r) = found["rows"].get(0) {
+            if r["inbound"]["referral"] == key
+                && r["patient_ref"] == v["patientRef"]
+                && r["test"] == test["code"]
+            {
+                return Ok(json!({"id":r["id"],"accession":accession,"caseId":r["case_id"]}));
+            }
+            return Err("Referral already received with a different match.".into());
+        }
+        let request = json!({"accession":accession,"facility":site["id"],"patientRef":v["patientRef"],"test":test["code"],"requester":text(p,"source",160)?});
+        let link = json!({"referral":key,"source_specimen":text(p,"source_specimen",128)?,"source":p["source"],"source_accession":text(p,"accession",120)?,"destination":p["destination"]});
+        let mut saved = make_order(&request, who, false, Some(&link))?;
+        saved["accession"] = json!(accession);
+        return Ok(saved);
+    }
+    let r = row("specimens", &v["id"])?;
+    if op == "referral_export" {
+        if !matches!(r["stage"].as_str(), Some("referred" | "referral_testing")) {
+            return Err("Dispatch this test first.".into());
+        }
+        let dest = text(&r["referral"], "facility_code", 120)?;
+        let p = ce("patients.get", json!({"pluginRef":r["patient_ref"]}))?;
+        let test = ce("testCatalog.get", json!({"code":r["test"]}))?;
+        return Ok(
+            json!({"kind":DISPATCH,"referral":r["referral"]["id"],"source_specimen":r["id"],"accession":r["accession"],"source":r["site"],"destination":dest,"patient":p["name"],"birthDate":p["birthDate"],"assay":r["assay"],"testCode":test["testCode"],"loinc":test["loinc"],"label":r["sample_label"],"tracking":r["referral"]["tracking"]}),
+        );
+    }
+    if op == "referral_edition" {
+        if r["stage"] != "released" || r["inbound"].is_null() {
+            return Err("Issue an inbound referral report first.".into());
+        }
+        let e=read(json!({"table":"editions","where":[eq("specimen",&r["id"]),eq("edition",&r["edition"])],"limit":1}))?["rows"][0].clone();
+        if e.is_null() {
+            return Err("Issued edition unavailable.".into());
+        }
+        return Ok(
+            json!({"kind":RETURN,"referral":r["inbound"]["referral"],"source_specimen":r["inbound"]["source_specimen"],"destination":r["inbound"]["destination"],"accession":r["accession"],"report":e["report_id"],"edition":e["edition"],"issued":e["issued"],"signed_by":e["signed_by"],"summary":e["result_text"]}),
+        );
+    }
+    let p = &v["packet"];
+    if p["kind"] != RETURN
+        || r["id"] != p["source_specimen"]
+        || !p["referral"].is_string()
+        || r["referral"]["id"] != p["referral"]
+        || r["referral"]["facility_code"] != p["destination"]
+    {
+        return Err("The return does not match this referral.".into());
+    }
+    if r["referral"]["returned_packet"] == *p {
+        return Ok(json!({"stage":r["stage"]}));
+    }
+    if !matches!(r["stage"].as_str(), Some("referred" | "referral_testing"))
+        || v["revision"] != r["revision"]
+    {
+        return Err("Reopen the referral before recording the return.".into());
+    }
+    let revision = r["revision"].as_i64().unwrap() + 1;
+    let mut link = r["referral"].clone();
+    link["external_report"] = json!(text(p, "report", 180)?);
+    link["summary"] = json!(text(p, "summary", 64000)?);
+    link["external_accession"] = json!(text(p, "accession", 120)?);
+    if p.to_string().len() > 100_000 {
+        return Err("Return file too large.".into());
+    }
+    link["returned_packet"] = p.clone();
+    write(vec![
+        update(
+            &r,
+            json!({"revision":revision,"stage":"referral_returned","referral":link}),
+        ),
+        event(
+            &r,
+            revision,
+            who,
+            "record_return",
+            "Reference report imported for verification",
+        ),
+    ])?;
+    Ok(json!({"stage":"referral_returned"}))
+}

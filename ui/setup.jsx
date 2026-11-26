@@ -1,0 +1,205 @@
+import { useState } from "react";
+import { Switch } from "@/components/ui/switch";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Sheet, SheetContent } from "@/components/ui/sheet";
+import { LoadingState } from "@/components/ui/spinner";
+import { Heading, SheetActions, SheetEmpty } from "./controls";
+import { Waiting } from "./registers";
+import { useQuery, invoke } from "./data";
+import { EntryEditor, SettingsList, listTitles, Pager } from "./settings-lists";
+
+function FacilityPicker({ site, choose }) {
+  const [q, search] = useState(""),
+    [page, turn] = useState(0),
+    [size, resize] = useState(10);
+  const result = useQuery("settings_directory", {
+    kind: "facility",
+    q,
+    limit: size,
+    offset: page * size,
+  });
+  return (
+    <>
+      <Heading
+        title="Choose performing lab"
+        items={site ? [["Clear performing lab", () => choose(null)]] : []}
+      />
+      <Input
+        type="search"
+        autoFocus
+        aria-label="Search facilities"
+        placeholder="Search by facility name or code"
+        value={q}
+        onChange={(e) => {
+          search(e.target.value);
+          turn(0);
+        }}
+      />
+      {result.error ? (
+        <p role="alert">{result.error}</p>
+      ) : !result.data ? (
+        <LoadingState />
+      ) : result.data.rows.length ? (
+        <div className="sheet-rows linelist">
+          {result.data.rows.map((f) => (
+            <Button
+              variant="ghost"
+              key={f.id}
+              disabled={!f.facilityCode}
+              aria-pressed={site?.id === f.id}
+              onClick={() =>
+                choose({ id: f.id, name: f.name, code: f.facilityCode })
+              }
+            >
+              <span>
+                {f.name}
+                <small>{f.facilityCode || "Missing facility code"}</small>
+              </span>
+              {site?.id === f.id && "Selected"}
+            </Button>
+          ))}
+        </div>
+      ) : (
+        <SheetEmpty>No matching facilities.</SheetEmpty>
+      )}
+      {result.data && (
+        <Pager
+          page={page}
+          size={size}
+          turn={turn}
+          resize={resize}
+          total={result.data.total}
+        />
+      )}
+    </>
+  );
+}
+export function LabSetup({ saved }) {
+  const query = useQuery("setup_get", {});
+  return query.data ? (
+    <Settings initial={query.data} saved={saved} />
+  ) : (
+    <Waiting query={query} title="Settings" />
+  );
+}
+function Settings({ initial, saved }) {
+  const [site, select] = useState(initial.performer),
+    [autoRelease, setAuto] = useState(!!initial.auto_release),
+    [selfReview, setSelf] = useState(!!initial.self_review);
+  const [lists, setLists] = useState(initial.lists),
+    [editor, open] = useState(null),
+    [busy, pending] = useState(false),
+    [error, fail] = useState("");
+  const dirty =
+    site?.id !== initial.performer?.id ||
+    autoRelease !== !!initial.auto_release ||
+    selfReview !== !!initial.self_review ||
+    lists !== initial.lists;
+  function replace(kind, rows) {
+    setLists((prev) => ({
+      ...prev,
+      [kind]: [...rows].sort(
+        (a, b) => a.sort - b.sort || a.code.localeCompare(b.code),
+      ),
+    }));
+  }
+  async function save() {
+    pending(true);
+    try {
+      await invoke("setup_save", {
+        revision: initial.revision,
+        autoRelease,
+        selfReview,
+        facility: site?.id,
+        lists,
+      });
+      saved();
+    } catch (e) {
+      fail(e.message);
+      pending(false);
+    }
+  }
+  return (
+    <>
+      <Heading
+        title="Settings"
+        desc={dirty ? "Unsaved changes" : undefined}
+        items={[["Save settings", save, busy || !dirty]]}
+      />
+      <div className="settings-panel">
+        <div className="setting-row">
+          <span>Performing lab</span>
+          <Button
+            variant="outline"
+            aria-label="Choose performing lab"
+            onClick={() => open({ kind: "facility" })}
+          >
+            {site?.name || "Choose facility"}
+          </Button>
+        </div>
+        <label className="setting-row">
+          Allow automatic release
+          <Switch
+            aria-label="Allow automatic release"
+            checked={autoRelease}
+            onCheckedChange={setAuto}
+          />
+        </label>
+        <label className="setting-row">
+          Allow self-authorisation
+          <Switch
+            aria-label="Allow self-authorisation"
+            checked={selfReview}
+            onCheckedChange={setSelf}
+          />
+        </label>
+        {Object.keys(listTitles).map((kind) => (
+          <SettingsList
+            key={kind}
+            kind={kind}
+            rows={lists[kind]}
+            replace={(rows) => replace(kind, rows)}
+            edit={(entry) => open({ kind, entry })}
+          />
+        ))}
+      </div>
+      {error && <p role="alert">{error}</p>}
+      <Sheet
+        open={!!editor}
+        onOpenChange={(v) => {
+          if (!v) open(null);
+        }}
+      >
+        <SheetContent hideClose className="benchsheet">
+          <SheetActions>
+            {editor?.kind === "facility" ? (
+              <FacilityPicker
+                site={site}
+                choose={(s) => {
+                  select(s);
+                  open(null);
+                }}
+              />
+            ) : (
+              editor && (
+                <EntryEditor
+                  kind={editor.kind}
+                  entry={editor.entry}
+                  rows={lists[editor.kind]}
+                  apply={(r) => {
+                    replace(editor.kind, [
+                      ...lists[editor.kind].filter((e) => e.code !== r.code),
+                      r,
+                    ]);
+                    open(null);
+                  }}
+                />
+              )
+            )}
+          </SheetActions>
+        </SheetContent>
+      </Sheet>
+    </>
+  );
+}
