@@ -1,0 +1,10 @@
+{
+  "name": "openldr-ce-plugin-lab-bench",
+  "version": "0.3.2",
+  "private": true,
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "test": "cargo test --locked",
+    "test:dev": "node scripts/live-check.mjs"
+  }
+}
