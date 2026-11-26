@@ -5,7 +5,7 @@
   "description": "Patient registration, requisitions, reception, testing and laboratory reports.",
   "license": "Apache-2.0",
   "compatibility": {
-    "ceVersion": "*"
+    "ceVersion": ">=0.1.13"
   },
   "capabilities": [
     {
