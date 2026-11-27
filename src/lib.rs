@@ -2,6 +2,8 @@
 mod delivery;
 #[cfg(target_arch = "wasm32")]
 mod eqa;
+#[cfg(any(test, target_arch = "wasm32"))]
+mod exchange_receipt;
 #[cfg(target_arch = "wasm32")]
 mod laboratory;
 #[cfg(any(test, target_arch = "wasm32"))]

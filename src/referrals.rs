@@ -183,7 +183,7 @@ pub fn packet(op: &str, v: &Value, who: &Value) -> Answer {
 
 /// An exchange account has one enabled sending-site and receiving-facility binding.
 pub fn exchange(op: &str, input: &Value, owner: &str) -> Answer {
-    const UNAVAILABLE: &str = "Referral unavailable.";
+    use crate::exchange_receipt::{owned, reply, submission_id, UNAVAILABLE};
     let binding = row("referral_accounts", &json!(owner)).map_err(|_| UNAVAILABLE)?;
     if binding["enabled"] != true {
         return Err(UNAVAILABLE.into());
@@ -194,7 +194,7 @@ pub fn exchange(op: &str, input: &Value, owner: &str) -> Answer {
     if key.len() != 64 || !key.bytes().all(|c| c.is_ascii_hexdigit()) {
         return Err("Invalid referral ID.".into());
     }
-    let id = json!(hash(json!([binding["facility"], key])));
+    let id = json!(submission_id(text(&binding, "facility", 200)?, owner, key));
     let lookup = || -> Result<Option<Value>, String> {
         Ok(read(json!({"table":"referral_submissions","where":[eq("id",&id),eq("facility",&binding["facility"]),eq("owner",&json!(owner))],"limit":1}))?["rows"].get(0).cloned())
     };
@@ -218,21 +218,19 @@ pub fn exchange(op: &str, input: &Value, owner: &str) -> Answer {
         }
     }
     let receipt = match lookup()? {
-        Some(r) => r,
+        Some(r) => Some(r),
         None if submitting => {
             let values = json!({"id":id,"facility":binding["facility"],"owner":owner,"packet":packet,"revision":1});
             if write(vec![insert("referral_submissions", values)]).is_ok() {
-                return Ok(json!({"state":"pending"}));
+                return Ok(reply(submitting, None, None));
             }
-            lookup()?.ok_or(UNAVAILABLE)?
+            Some(lookup()?.ok_or("Could not store the referral submission.")?)
         }
-        None => return Err(UNAVAILABLE.into()),
+        None => None,
     };
-    if submitting && receipt["packet"] != *packet {
-        return Err("The original dispatch differs.".into());
-    }
+    let receipt = owned(receipt.as_ref(), owner, submitting.then_some(packet))?;
     if receipt["specimen"].is_null() {
-        return Ok(json!({"state":"pending"}));
+        return Ok(reply(submitting, None, None));
     }
     let specimen = row("specimens", &receipt["specimen"])?;
     if specimen["facility"] != binding["facility"] || specimen["inbound"]["referral"] != key {
@@ -244,11 +242,7 @@ pub fn exchange(op: &str, input: &Value, owner: &str) -> Answer {
             &json!({"id":specimen["id"]}),
             &Value::Null,
         )?;
-        return Ok(json!({"state":"released","accession":specimen["accession"],"packet":result}));
+        return Ok(reply(false, Some(&specimen["accession"]), Some(&result)));
     }
-    if submitting {
-        Ok(json!({"state":"received"}))
-    } else {
-        Ok(json!({"state":"received","accession":specimen["accession"]}))
-    }
+    Ok(reply(submitting, Some(&specimen["accession"]), None))
 }
