@@ -83,7 +83,18 @@ pub fn choice(key: &str, input: &Value) -> Answer {
     crate::settings_lists::resolve(&get()?["lists"][key], input)
 }
 
-pub fn referral_account(v: &Value) -> Answer {
+pub fn get_referral_account(v: &Value, who: &Value) -> Answer {
+    if who["facilities"] != "*" {
+        return Err("Lab-wide settings require an unrestricted administrator.".into());
+    }
+    let account = text(v, "account", 256)?;
+    let found =
+        read(json!({"table":"referral_accounts","where":[eq("id",&json!(account))],"limit":1}))?;
+    Ok(found["rows"].get(0).cloned().unwrap_or(Value::Null))
+}
+
+pub fn referral_account(v: &Value, who: &Value) -> Answer {
+    let old = get_referral_account(v, who)?;
     let account = text(v, "account", 256)?;
     let source = text(v, "source", 160)?;
     let facility = text(v, "facility", 200)?;
@@ -91,18 +102,35 @@ pub fn referral_account(v: &Value) -> Answer {
         .as_bool()
         .ok_or("Choose whether the binding is enabled.")?;
     ce("facilities.get", json!({"id":facility}))?;
-    let found =
-        read(json!({"table":"referral_accounts","where":[eq("id",&json!(account))],"limit":1}))?;
-    let values = json!({"id":account,"source":source,"facility":facility,"enabled":enabled});
-    if let Some(binding) = found["rows"].get(0) {
-        if binding["source"] != source || binding["facility"] != facility {
-            return Err("This account is bound to another site. Use a separate account.".into());
-        }
-        write(vec![
-            json!({"op":"update","table":"referral_accounts","key":{"id":account},"expect":1,"set":{"enabled":enabled}}),
-        ])?;
-    } else {
-        write(vec![insert("referral_accounts", values)])?;
+    let revision = old["revision"].as_i64().unwrap_or(0);
+    if !old.is_null() && (old["facility"] != facility || old["source"] != source) {
+        return Err("This account is bound to another site. Use a separate account.".into());
     }
-    Ok(json!({"enabled":enabled}))
+    if (!old.is_null() || !v["revision"].is_null()) && v["revision"] != revision {
+        return Err("Binding changed. Reopen the binding.".into());
+    }
+    if enabled {
+        let active = read(
+            json!({"table":"referral_accounts","where":[eq("facility",&json!(facility)),eq("source",&json!(source)),eq("enabled",&json!(true))],"columns":["id"],"limit":2}),
+        )?;
+        if active["rows"]
+            .as_array()
+            .is_some_and(|rs| rs.iter().any(|r| r["id"] != account))
+        {
+            return Err(
+                "This source already has an enabled account at the receiving facility.".into(),
+            );
+        }
+    }
+    let mut changes = json!({"enabled":enabled,"active_source":enabled.then_some(source),"author":who["displayName"],"actor_id":who["userId"],"revision":revision+1});
+    let step = if old.is_null() {
+        changes["id"] = json!(account);
+        changes["source"] = json!(source);
+        changes["facility"] = json!(facility);
+        insert("referral_accounts", changes)
+    } else {
+        json!({"op":"update","table":"referral_accounts","key":{"id":account},"where":[eq("revision",&json!(revision))],"expect":1,"set":changes})
+    };
+    write(vec![step])?;
+    Ok(json!({"enabled":enabled,"revision":revision+1}))
 }

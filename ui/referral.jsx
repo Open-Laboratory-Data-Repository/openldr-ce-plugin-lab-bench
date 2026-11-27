@@ -273,7 +273,7 @@ export function ReceiveReferral({ complete, submission, receivingSite, canRegist
           </p>
           {registering ? <Registration fixedSite={site} cancel={() => register(false)} complete={(p) => {selectPerson(p); register(false);}} /> : <div className="fields">
             <PatientField selected={person} pick={selectPerson} />
-            {submission ? <label>Confirm sender {submission.owner} at {packet.source} for {site.label} <Switch checked={confirmed} onCheckedChange={confirm}/></label> : <DirectoryField
+            {submission ? <label>Confirm sender {submission.owner_name || "Account name unavailable"} ({submission.owner}) at {packet.source} for {site.label} <Switch checked={confirmed} onCheckedChange={confirm}/></label> : <DirectoryField
               kind="facility"
               label="Receiving facility"
               selection={site}
@@ -294,7 +294,9 @@ export function ReceiveReferral({ complete, submission, receivingSite, canRegist
 }
 
 export function PendingReferrals({match}) {
-  const [site, setSite] = useState(null);
+  const performer = useQuery("setup_get", {}).data?.performer;
+  const [override, setSite] = useState(undefined);
+  const site = override === undefined && performer ? {value:performer.id,label:performer.name} : override;
   const [page, turn] = useState(0);
   const [size, resize] = useState(10);
   const result = useQuery(site ? "referral_link_pending" : null, {facility: site?.value, limit:size, offset:page*size});

@@ -85,7 +85,8 @@
       "referral_link_status",
       "referral_account_save",
       "referral_link_pending",
-      "referral_link_match"
+      "referral_link_match",
+      "referral_account_get"
     ],
     "wasi": true,
     "limits": {
@@ -982,12 +983,42 @@
             "name": "enabled",
             "type": "boolean",
             "nullable": false
+          },
+          {
+            "name": "revision",
+            "type": "integer",
+            "nullable": false,
+            "default": 0
+          },
+          {
+            "name": "active_source",
+            "type": "text",
+            "nullable": true
+          },
+          {
+            "name": "author",
+            "type": "text",
+            "nullable": true
+          },
+          {
+            "name": "actor_id",
+            "type": "text",
+            "nullable": true
           }
         ],
         "primaryKey": [
           "id"
         ],
-        "facilityColumn": "facility"
+        "facilityColumn": "facility",
+        "indexes": [
+          {
+            "columns": [
+              "facility",
+              "active_source"
+            ],
+            "unique": true
+          }
+        ]
       },
       {
         "name": "referral_submissions",
@@ -1027,6 +1058,11 @@
             "type": "boolean",
             "nullable": false,
             "default": true
+          },
+          {
+            "name": "owner_name",
+            "type": "text",
+            "nullable": true
           }
         ],
         "primaryKey": [
@@ -1247,6 +1283,9 @@
       ],
       "referral_link_match": [
         "bench.operate"
+      ],
+      "referral_account_get": [
+        "bench.configure"
       ]
     },
     "ui": {

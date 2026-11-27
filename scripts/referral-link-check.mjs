@@ -1,3 +1,7 @@
+// Use an isolated hub with two bound sending accounts. Both dispatches must target its
+// facility and use the same enabled local assay and patient birth date. BENCH_HUB_PATIENT_REF
+// is the plugin reference returned by registration. BENCH_HUB_OTHER_TEST is a different,
+// enabled local assay. The receipt scenario creates synthetic registrations and receipts.
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { readFile } from "node:fs/promises";
@@ -36,11 +40,20 @@ async function run(mode) {
     const facility = required("BENCH_HUB_FACILITY");
     const test = required("BENCH_HUB_TEST");
     const staff = (name, input) => invoke(tokens[2],name,input).then(success);
+    const otherTest = required("BENCH_HUB_OTHER_TEST");
+    scenario = "registration missing fields";
+    const registration = {facility, given:"Fixture",family:"Referral",birthDate:packets[0].birthDate,identifier:"EX-"+randomBytes(10).toString("hex")};
+    const register = (input) => invoke(tokens[2],"registration",input);
+    assert.ok((await register({...registration,given:""})).data?.error);
+    scenario = "registration retry and duplicate identifier";
+    const newPatient = success(await register(registration));
+    assert.equal(success(await register(registration)).ref,newPatient.ref);
+    assert.ok((await register({...registration,family:"Different"})).data?.error);
     for (const order of ["file first", "link first", "simultaneous"]) {
       scenario = "receipt " + order;
       const referral = randomBytes(32).toString("hex");
       const packet = {...packets[0],referral};
-      const match = {facility,patientRef:patient,test};
+      const match = {facility,patientRef:order === "link first" ? newPatient.ref : patient,test};
       const receive = () => staff("referral_receive",{...match,packet});
       const submit = (index) => invoke(tokens[index],"referral_link_submit",{packet:{...packets[index],referral}}).then(success);
       const status = (index) => invoke(tokens[index],"referral_link_status",{referral}).then(success);
@@ -59,6 +72,15 @@ async function run(mode) {
       assert.ok(a && b && a.id!==b.id);
       const link = (r) => staff("referral_link_match",{...match,submission:r.id,revision:r.revision,confirmSender:true});
       const [linked,file] = order==="simultaneous" ? await Promise.all([link(a),receive()]) : [await link(a), await receive()];
+      const wrongTest = await invoke(tokens[2],"referral_receive",{...match,test:otherTest,packet});
+      assert.equal(wrongTest.data?.error,"Choose the matching catalog test or LOINC code.");
+      const wrongPatient = await invoke(tokens[2],"referral_receive",{...match,patientRef:match.patientRef===patient ? newPatient.ref : patient,packet});
+      assert.equal(wrongPatient.data?.error,"Referral already received with a different match.");
+      for (const action of ["queue","requisitions"]) {
+        const registerPage=await staff(action,{filters:{accession:file.accession},limit:10});
+        assert.equal(registerPage.count,1);
+        assert.equal(registerPage.rows[0].accession,file.accession);
+      }
       assert.equal(linked.id,file.id);
       assert.equal(linked.caseId,file.caseId);
       assert.equal((await link(a)).id,file.id);

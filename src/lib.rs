@@ -88,10 +88,11 @@ mod plugin {
         let limit = v["limit"].as_u64().unwrap_or(25).clamp(1, 100);
         let offset = v["offset"].as_u64().unwrap_or(0);
         if matches!(op, "referral_link_submit" | "referral_link_status") {
-            return crate::referrals::exchange(op, &v, actor);
+            return crate::referrals::exchange(op, &v, actor, &who["displayName"]);
         }
         match op {
-            "referral_account_save" => return crate::setup::referral_account(&v),
+            "referral_account_save" => return crate::setup::referral_account(&v, &who),
+            "referral_account_get" => return crate::setup::get_referral_account(&v, &who),
             "referral_link_pending" => return crate::referrals::pending(&v),
             "referral_link_match" => return crate::referrals::match_submission(&v, &who),
             _ => {}
@@ -616,6 +617,7 @@ mod plugin {
     endpoint!(statistics);
     endpoint!(referral_link_submit);
     endpoint!(referral_link_status);
+    endpoint!(referral_account_get);
     endpoint!(referral_account_save);
     endpoint!(referral_link_pending);
     endpoint!(referral_link_match);

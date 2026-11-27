@@ -200,7 +200,7 @@ pub fn packet(op: &str, v: &Value, who: &Value) -> Answer {
 }
 
 /// An exchange account has one enabled sending-site and receiving-facility binding.
-pub fn exchange(op: &str, input: &Value, owner: &str) -> Answer {
+pub fn exchange(op: &str, input: &Value, owner: &str, owner_name: &Value) -> Answer {
     use crate::exchange_receipt::{owned, reply, submission_id, UNAVAILABLE};
     let binding = row("referral_accounts", &json!(owner)).map_err(|_| UNAVAILABLE)?;
     if binding["enabled"] != true {
@@ -238,7 +238,7 @@ pub fn exchange(op: &str, input: &Value, owner: &str) -> Answer {
     let receipt = match lookup()? {
         Some(r) => Some(r),
         None if submitting => {
-            let values = json!({"id":id,"facility":binding["facility"],"owner":owner,"packet":packet,"revision":1});
+            let values = json!({"id":id,"facility":binding["facility"],"owner":owner,"owner_name":owner_name,"packet":packet,"revision":1});
             if write(vec![insert("referral_submissions", values)]).is_ok() {
                 return Ok(reply(submitting, None, None));
             }
@@ -271,7 +271,7 @@ pub fn exchange(op: &str, input: &Value, owner: &str) -> Answer {
 pub fn pending(v: &Value) -> Answer {
     let facility = text(v, "facility", 200)?;
     read(
-        json!({"table":"referral_submissions","where":[eq("facility",&json!(facility)),eq("pending",&json!(true))],"orderBy":[{"column":"id"}],"count":true,"limit":v["limit"].as_u64().unwrap_or(10).clamp(1,100),"offset":v["offset"].as_u64().unwrap_or(0)}),
+        json!({"table":"referral_submissions","where":[eq("facility",&json!(facility)),eq("pending",&json!(true))],"orderBy":[{"column":"created_at"},{"column":"id"}],"count":true,"limit":v["limit"].as_u64().unwrap_or(10).clamp(1,100),"offset":v["offset"].as_u64().unwrap_or(0)}),
     )
 }
 

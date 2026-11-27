@@ -82,10 +82,12 @@ function ReferralAccount({site, done}) {
   const [enabled,setEnabled]=useState(true);
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState("");
+  const lookup = useQuery(account.trim() ? "referral_account_get" : null, {account:account.trim()});
+  const binding = lookup.data;
   async function save() {
     setBusy(true);
     try {
-      await invoke("referral_account_save",{account,source,facility:site.id,enabled});
+      await invoke("referral_account_save",{account,source:binding?.source || source,facility:site.id,enabled,revision:binding?.revision ?? 0});
       done();
     } catch (e) {
       setError(e.message);
@@ -93,13 +95,14 @@ function ReferralAccount({site, done}) {
     }
   }
   return <>
-    <Heading title="Bind referral account" desc={site.name} items={[["Save binding",save,busy || !account.trim() || !source.trim()]]}/>
+    <Heading title="Bind referral account" desc={site.name} items={[["Save binding",save,busy || binding === undefined || (binding ? binding.facility !== site.id : !source.trim())]]}/>
     <div className="fields">
       <Label htmlFor="exchange-account">Hub account ID</Label><Input id="exchange-account" value={account} onChange={e=>setAccount(e.target.value)}/>
-      <Label htmlFor="exchange-source">Sending facility name on dispatch</Label><Input id="exchange-source" value={source} onChange={e=>setSource(e.target.value)}/>
+      <Label htmlFor="exchange-source">Sending facility name on dispatch</Label><Input id="exchange-source" disabled={!!binding} value={binding?.source || source} onChange={e=>setSource(e.target.value)}/>
       <Label htmlFor="exchange-enabled">Allow referral exchange</Label><Switch id="exchange-enabled" checked={enabled} onCheckedChange={setEnabled}/>
     </div>
-    {error && <p role="alert">{error}</p>}
+    {binding && <p>Currently {binding.enabled ? "enabled" : "disabled"}. Revision {binding.revision}.</p>}
+    {(error || lookup.error) && <p role="alert">{error || lookup.error}</p>}
   </>;
 }
 
