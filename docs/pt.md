@@ -64,3 +64,17 @@ Para associar um paciente, abra o seletor Patient. Se tiver acesso à lista, pes
 1. No Laboratório, abra Relatórios. Procure o número da requisição e selecione a edição que pretende consultar.
 2. Selecione **Open edition … in CE Reports**. Confira o número da edição, a data de emissão e os resultados. **Versão anterior** indica que existe uma versão mais recente no CE.
 3. Selecione **Voltar ao relatório do laboratório** para regressar à mesma edição. Se a edição estiver indisponível no CE, a cópia emitida continua disponível no painel do laboratório.
+
+## Verificar os encaminhamentos a cada cinco minutos
+
+No laboratório de destino, associe uma conta de intercâmbio dedicada à unidade de origem. Na origem, confirme a impressão digital do certificado com o administrador do destino antes de confiar nele. Crie um conector HTTPS com a conta e a chave de acesso do destino. Autorize o Lab Bench a usar o conector e ative o acesso à rede. Nas configurações do laboratório, selecione a unidade executora, abra **Referral route**, informe o código do destino, selecione o conector e salve. Reabra a rota para copiar os identificadores da rota e do conector.
+
+Na origem, crie uma conta separada, restrita à unidade executora, com a permissão **Poll referral status**. Nas configurações de rede, ative **Let workflows call this OpenLDR** e copie a origem local exibida. Importe `config/referral-poll-workflow.json` em Workflows, uma vez por rota. O fluxo começa desativado. Abra **Check referral**, substitua LOCAL_ORIGIN na URL e substitua ROUTE_ID e CONNECTOR_ID no corpo da requisição. No campo de cabeçalhos, insira o JSON abaixo e troque LOCAL_KEY pela chave da conta local. Salve e ative o agendamento.
+
+```json
+{"Content-Type":"application/json","Authorization":"Bearer LOCAL_KEY"}
+```
+
+Execute o fluxo e consulte o histórico. Cada execução verifica no máximo um encaminhamento. O destino associa o envio ao paciente e ao exame. O laudo assinado retorna para verificação local. Durante uma interrupção, use **Check now** ou **Export dispatch file**. Ao renovar as chaves, atualize a do destino no conector e a da conta local nos cabeçalhos do fluxo.
+
+Para emitir o laudo, o revisor no destino precisa de acesso ao Lab Bench, permissão para revisar resultados, acesso a todas as unidades e a permissão patients.find ou patients.view.

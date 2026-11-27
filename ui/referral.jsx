@@ -28,6 +28,13 @@ export function Referral({ row, complete }) {
   const transferable = ["referred", "referral_testing"].includes(row.stage);
   const route = useQuery(transferable ? "referral_route_get" : null, {facility:row.facility,destination:r?.facility_code});
   const [progress, setProgress] = useState("");
+  const savedProgress = row.stage === "referral_returned"
+    ? "Report returned for local verification."
+    : row.stage === "referral_testing"
+      ? "Received at the reference laboratory."
+      : row.stage === "referred" && r?.exchange?.submitted
+        ? "Awaiting a match at the hub."
+        : "";
   async function syncReferral() {
     setProgress("");
     wait(true);
@@ -120,7 +127,7 @@ export function Referral({ row, complete }) {
             : []),
         ]}
       />
-      {progress && <p role="status">{progress}</p>}
+      {!error && (progress || savedProgress) && <p role="status">{progress || savedProgress}</p>}
       {route.error && <p role="alert">{route.error}</p>}
       {r && (
         <dl className="facts">

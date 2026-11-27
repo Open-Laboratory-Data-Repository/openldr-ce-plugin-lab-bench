@@ -118,7 +118,9 @@ function ReferralRoute({site, done}) {
         <SelectContent>{choices.map(c => <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>)}</SelectContent>
       </Select>
       {route?.origin && <><Label htmlFor="hub-origin">Saved hub address</Label>
-        <output id="hub-origin">{route.origin}</output></>}
+        <output id="hub-origin">{route.origin}</output>
+        <Label htmlFor="poll-route">Workflow route ID</Label><output id="poll-route" className="break-all">{route.id}</output>
+        <Label htmlFor="poll-connector">Workflow connector ID</Label><output id="poll-connector" className="break-all">{route.connector}</output></>}
     </div>
     {(error || lookup.error) && <p role="alert">{error || lookup.error}</p>}
   </>;

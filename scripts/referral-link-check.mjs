@@ -6,6 +6,8 @@ import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { readFile } from "node:fs/promises";
 
+import { checkReturn } from "./referral-return-check.mjs";
+
 let scenario = "configuration";
 async function run(mode) {
   const required = (key) => {
@@ -211,11 +213,12 @@ async function checkSend() {
 
 const mode = process.argv[2];
 try {
-  assert.ok(["permissions","receipt","send"].includes(mode));
+  assert.ok(["permissions","receipt","send","returns"].includes(mode));
   if (mode === "send") await checkSend();
+  else if (mode === "returns") await checkReturn();
   else await run(mode);
   console.log(mode + " PASS");
 } catch {
-  console.error((["permissions","receipt","send"].includes(mode) ? mode : "configuration") + " " + scenario + " FAIL");
+  console.error((["permissions","receipt","send","returns"].includes(mode) ? mode : "configuration") + " " + scenario + " FAIL");
   process.exitCode = 1;
 }
