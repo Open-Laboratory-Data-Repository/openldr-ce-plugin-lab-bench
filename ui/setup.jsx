@@ -99,7 +99,7 @@ function ReferralAccount({site, done}) {
     <div className="fields">
       <Label htmlFor="exchange-account">Hub account ID</Label><Input id="exchange-account" value={account} onChange={e=>setAccount(e.target.value)}/>
       <Label htmlFor="exchange-source">Sending facility</Label><Input id="exchange-source" disabled={!!binding} value={binding?.source || source} onChange={e=>setSource(e.target.value)}/>
-      <Label htmlFor="exchange-enabled">Enabled</Label><Switch id="exchange-enabled" checked={enabled} onCheckedChange={setEnabled}/>
+      <span>Enabled</span><Switch aria-label="Enable referral exchange" checked={enabled} onCheckedChange={setEnabled}/>
     </div>
     <p>Use the facility name printed on the dispatch. Copy the account ID from the hub user directory as described in the guide.</p>
     {binding && <p>Currently {binding.enabled ? "enabled" : "disabled"}. Revision {binding.revision}.</p>}

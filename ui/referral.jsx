@@ -287,8 +287,8 @@ export function ReceiveReferral({ complete, submission, receivingSite, canRegist
               set={selectTest}
             />
             {submission && <>
-              <Label htmlFor="referral-confirm">Confirm sender</Label>
-              <Switch id="referral-confirm" aria-describedby="referral-sender" checked={confirmed} onCheckedChange={confirm}/>
+              <span>Confirm sender</span>
+              <Switch aria-label={`Confirm sender ${submission.owner_name || submission.owner} at ${packet.source}`} checked={confirmed} onCheckedChange={confirm}/>
               <p id="referral-sender" className="col-span-full break-words">
                 {submission.owner_name || "Account name unavailable"} ({submission.owner}) · {packet.source} to {site.label}
               </p>
