@@ -46,6 +46,8 @@ all PASS
 - A stalled hub produced a timeout after 10.1 seconds. The dispatch file stayed identical. A successful retry cleared the notice. Two identical refusal states on the final build left the specimen revision and failure event count unchanged.
 - The restricted poller submitted 13 of 28 fresh dispatches before a spoke restart. After restart it submitted all 15 remaining dispatches. A separate failing case did not block them.
 - Overlapping workflow executions recorded one local return, preserved the signed edition and left it awaiting local verification. The desktop and 375 by 812 browser layouts showed the returned state without horizontal sheet overflow.
-- **Wall-clock schedule failed.** The enabled workflow had no schedule-triggered run in 26 checks spaced 15 seconds apart, including the 14:45 UTC boundary. Manual execution of the published workflow passed. The fixture disabled the test schedule and restored its network setting after the check.
+- **Before the CE scheduler change, the wall-clock check failed.** The enabled workflow had no schedule-triggered run in 26 checks spaced 15 seconds apart, including the 14:45 UTC boundary. Manual execution of the published workflow passed. The fixture disabled the test schedule and restored its network setting after the check.
+
+On CE commit `8ba2d22d6`, `(cd spoke && node schedule-watch.cjs)` enabled a fresh five-minute workflow. With Studio closed and no restart after saving, the 15:05 UTC run appeared in history with trigger source `schedule` and status `completed`. The fixture disabled the schedule and restored the network setting afterward.
 
 **HONEST NON-PROOF.** The shared dev stack ran CE 0.1.13, below the bundle minimum. These checks used two databases and two installations on one PC with a self-signed certificate. They exercised application permissions. PostgreSQL row-level security, separate physical networks and mobile browser chrome remain unverified. Nothing was published.
