@@ -80,7 +80,9 @@
       "referral_export",
       "referral_receive",
       "referral_edition",
-      "referral_apply"
+      "referral_apply",
+      "referral_link_submit",
+      "referral_link_status"
     ],
     "wasi": true,
     "limits": {
@@ -954,6 +956,74 @@
           }
         ],
         "facilityColumn": "facility"
+      },
+      {
+        "name": "referral_accounts",
+        "columns": [
+          {
+            "name": "id",
+            "type": "text",
+            "nullable": false
+          },
+          {
+            "name": "facility",
+            "type": "text",
+            "nullable": false
+          },
+          {
+            "name": "source",
+            "type": "text",
+            "nullable": false
+          },
+          {
+            "name": "enabled",
+            "type": "boolean",
+            "nullable": false
+          }
+        ],
+        "primaryKey": [
+          "id"
+        ],
+        "facilityColumn": "facility"
+      },
+      {
+        "name": "referral_submissions",
+        "columns": [
+          {
+            "name": "id",
+            "type": "text",
+            "nullable": false
+          },
+          {
+            "name": "facility",
+            "type": "text",
+            "nullable": false
+          },
+          {
+            "name": "owner",
+            "type": "text",
+            "nullable": false
+          },
+          {
+            "name": "packet",
+            "type": "jsonb",
+            "nullable": false
+          },
+          {
+            "name": "specimen",
+            "type": "text",
+            "nullable": true
+          },
+          {
+            "name": "revision",
+            "type": "integer",
+            "nullable": false
+          }
+        ],
+        "primaryKey": [
+          "id"
+        ],
+        "facilityColumn": "facility"
       }
     ],
     "permissions": [
@@ -976,6 +1046,11 @@
         "key": "bench.configure",
         "label": "Configure laboratory",
         "description": "Set the performing facility and reception lists."
+      },
+      {
+        "key": "bench.referral_exchange",
+        "label": "Exchange referrals",
+        "description": "Submit referrals and check their status for the configured sending account."
       }
     ],
     "actionPermissions": {
@@ -1148,6 +1223,12 @@
       ],
       "referral_apply": [
         "bench.operate"
+      ],
+      "referral_link_submit": [
+        "bench.referral_exchange"
+      ],
+      "referral_link_status": [
+        "bench.referral_exchange"
       ]
     },
     "ui": {
@@ -1160,7 +1241,8 @@
       "uiSdkVersion": "1",
       "requiredCapabilities": [
         "bench.operate",
-        "bench.intake"
+        "bench.intake",
+        "bench.referral_exchange"
       ]
     }
   }

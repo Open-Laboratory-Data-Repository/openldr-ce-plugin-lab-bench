@@ -180,3 +180,75 @@ pub fn packet(op: &str, v: &Value, who: &Value) -> Answer {
     ])?;
     Ok(json!({"stage":"referral_returned"}))
 }
+
+/// An exchange account has one enabled sending-site and receiving-facility binding.
+pub fn exchange(op: &str, input: &Value, owner: &str) -> Answer {
+    const UNAVAILABLE: &str = "Referral unavailable.";
+    let binding = row("referral_accounts", &json!(owner)).map_err(|_| UNAVAILABLE)?;
+    if binding["enabled"] != true {
+        return Err(UNAVAILABLE.into());
+    }
+    let submitting = op == "referral_link_submit";
+    let packet = &input["packet"];
+    let key = text(if submitting { packet } else { input }, "referral", 64)?;
+    if key.len() != 64 || !key.bytes().all(|c| c.is_ascii_hexdigit()) {
+        return Err("Invalid referral ID.".into());
+    }
+    let id = json!(hash(json!([binding["facility"], key])));
+    let lookup = || -> Result<Option<Value>, String> {
+        Ok(read(json!({"table":"referral_submissions","where":[eq("id",&id),eq("facility",&binding["facility"]),eq("owner",&json!(owner))],"limit":1}))?["rows"].get(0).cloned())
+    };
+    if submitting {
+        if packet["kind"] != DISPATCH || packet.to_string().len() > 100_000 {
+            return Err("Invalid dispatch packet.".into());
+        }
+        for (field, max) in [
+            ("source_specimen", 128),
+            ("accession", 120),
+            ("source", 160),
+            ("destination", 120),
+            ("patient", 400),
+            ("assay", 400),
+        ] {
+            text(packet, field, max)?;
+        }
+        let site = ce("facilities.get", json!({"id":binding["facility"]}))?;
+        if packet["source"] != binding["source"] || packet["destination"] != site["facilityCode"] {
+            return Err("Dispatch does not match the configured route.".into());
+        }
+    }
+    let receipt = match lookup()? {
+        Some(r) => r,
+        None if submitting => {
+            let values = json!({"id":id,"facility":binding["facility"],"owner":owner,"packet":packet,"revision":1});
+            if write(vec![insert("referral_submissions", values)]).is_ok() {
+                return Ok(json!({"state":"pending"}));
+            }
+            lookup()?.ok_or(UNAVAILABLE)?
+        }
+        None => return Err(UNAVAILABLE.into()),
+    };
+    if submitting && receipt["packet"] != *packet {
+        return Err("The original dispatch differs.".into());
+    }
+    if receipt["specimen"].is_null() {
+        return Ok(json!({"state":"pending"}));
+    }
+    let specimen = row("specimens", &receipt["specimen"])?;
+    if specimen["facility"] != binding["facility"] || specimen["inbound"]["referral"] != key {
+        return Err(UNAVAILABLE.into());
+    }
+    if !submitting && specimen["stage"] == "released" {
+        let result = self::packet(
+            "referral_edition",
+            &json!({"id":specimen["id"]}),
+            &Value::Null,
+        )?;
+        return Ok(json!({"state":"released","accession":specimen["accession"],"packet":result}));
+    }
+    if submitting {
+        Ok(json!({"state":"received"}))
+    } else {
+        Ok(json!({"state":"received","accession":specimen["accession"]}))
+    }
+}

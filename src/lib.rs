@@ -85,6 +85,9 @@ mod plugin {
         let ce = |op: &str, q: Value| ce_read(op, q).map_err(|e| e.to_string());
         let limit = v["limit"].as_u64().unwrap_or(25).clamp(1, 100);
         let offset = v["offset"].as_u64().unwrap_or(0);
+        if matches!(op, "referral_link_submit" | "referral_link_status") {
+            return crate::referrals::exchange(op, &v, actor);
+        }
         if op == "overview" {
             let mut counts = json!({});
             for stage in [
@@ -603,6 +606,8 @@ mod plugin {
         };
     }
     endpoint!(statistics);
+    endpoint!(referral_link_submit);
+    endpoint!(referral_link_status);
     endpoint!(referral_export);
     endpoint!(referral_receive);
     endpoint!(referral_edition);
