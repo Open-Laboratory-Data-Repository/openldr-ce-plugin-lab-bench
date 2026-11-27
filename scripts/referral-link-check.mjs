@@ -141,12 +141,81 @@ async function run(mode) {
   assert.deepEqual(await status(), before);
 }
 
+// This scenario temporarily changes a dedicated scratch connector. Use a dispatched,
+// unmatched specimen and run only against a loopback spoke with synthetic data.
+async function checkSend() {
+  const required = (name) => {
+    assert.ok(process.env[name], "Missing " + name);
+    return process.env[name];
+  };
+  const spoke = new URL(required("BENCH_SPOKE_URL"));
+  assert.ok(["127.0.0.1", "localhost", "[::1]"].includes(spoke.hostname));
+  const token = required("BENCH_SPOKE_OPERATOR_TOKEN");
+  const id = required("BENCH_SPOKE_SPECIMEN");
+  const connectorId = required("BENCH_SPOKE_CONNECTOR");
+  const config = {
+    baseUrl: required("BENCH_HUB_ORIGIN"),
+    username: required("BENCH_HUB_USERNAME"),
+    password: required("BENCH_SPOKE_A_TOKEN"),
+  };
+  const connectorPath = "/api/connectors/" + encodeURIComponent(connectorId);
+  async function api(method, path, body) {
+    const response = await fetch(new URL(path, spoke), {
+      method, redirect: "error", signal: AbortSignal.timeout(30000),
+      headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    const raw = await response.text();
+    assert.ok(!raw.includes(config.password) && !raw.includes(token));
+    assert.ok(response.ok);
+    return JSON.parse(raw);
+  }
+  const invoke = (entrypoint, bound) => api("POST", "/api/plugins/lab-bench/broker", {
+    op: { kind: "invoke", entrypoint, input: { id }, connectorId: bound },
+  });
+  const sync = () => invoke("referral_link_sync", connectorId);
+  const packet = async () => {
+    const result = await invoke("referral_export");
+    assert.equal(result.ok, true);
+    assert.ok(result.data.referral);
+    return result.data;
+  };
+  const initial = await packet();
+  const original = await api("GET", connectorPath);
+  assert.equal(original.enabled, true);
+  assert.equal(original.allowedHost, new URL(config.baseUrl).hostname);
+  const patch = (body) => api("PUT", connectorPath, body);
+  scenario = "trusted route and repeated check";
+  for (let i = 0; i < 2; i++) assert.equal((await sync()).data?.state, "pending");
+  try {
+    scenario = "different destination";
+    await patch({ config: { ...config, baseUrl: "https://wrong-hub.invalid" } });
+    assert.equal((await sync()).data?.error, "The approved connector differs from the saved route.");
+    scenario = "invalid hub key";
+    await patch({ config: { ...config, password: randomBytes(32).toString("hex") } });
+    const denied = await sync();
+    assert.equal(denied.data?.state, "attention");
+    assert.match(denied.data.message, /HTTP (401|403)/);
+    scenario = "disabled connector";
+    await patch({enabled: false});
+    const disabled = await sync();
+    assert.equal(disabled.ok, false);
+    assert.match(disabled.error, /disabled/);
+    assert.deepEqual(await packet(), initial);
+  } finally {
+    await patch({config, enabled: true});
+  }
+  scenario = "restored route";
+  assert.equal((await sync()).data?.state, "pending");
+}
+
 const mode = process.argv[2];
 try {
-  assert.ok(["permissions","receipt"].includes(mode));
-  await run(mode);
+  assert.ok(["permissions","receipt","send"].includes(mode));
+  if (mode === "send") await checkSend();
+  else await run(mode);
   console.log(mode + " PASS");
 } catch {
-  console.error((mode === "receipt" ? "receipt" : "permissions") + " " + scenario + " FAIL");
+  console.error((["permissions","receipt","send"].includes(mode) ? mode : "configuration") + " " + scenario + " FAIL");
   process.exitCode = 1;
 }

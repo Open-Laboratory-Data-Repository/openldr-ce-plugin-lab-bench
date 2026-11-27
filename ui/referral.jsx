@@ -28,6 +28,7 @@ export function Referral({ row, complete }) {
   const route = useQuery(transferable ? "referral_route_get" : null, {facility:row.facility,destination:r?.facility_code});
   const [progress, setProgress] = useState("");
   async function syncReferral() {
+    setProgress("");
     wait(true);
     fail("");
     try {
@@ -35,7 +36,9 @@ export function Referral({ row, complete }) {
       setProgress(next.message || ({pending:"Awaiting a match at the hub.",received:"Received at the hub.",returned:"Report returned for local verification."}[next.state]));
       if (next.state === "returned" || (next.state === "received" && row.stage === "referred")) complete(row.id);
     } catch (e) {
-      fail(e.message);
+      fail(e.message === "fetch failed"
+        ? "Could not connect securely to the hub. Check the connection and certificate, then choose Check now or Export dispatch file."
+        : e.message);
     } finally {
       wait(false);
     }
