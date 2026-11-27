@@ -11,10 +11,10 @@ fn config_value(name: &str) -> Result<String, String> {
         .ok_or_else(|| "An approved referral connector is required.".into())
 }
 
-pub fn checked_origin(expected: &str, connector: &str) -> Result<String, String> {
+pub fn connector_origin(connector: &str) -> Result<String, String> {
     let actual = referral_route::origin(&config_value("baseUrl")?)
         .map_err(|_| "Ask the connector administrator to set an HTTPS address without a path, query or credentials.")?;
-    if actual != expected || config_value("openldr.connectorId")? != connector {
+    if config_value("openldr.connectorId")? != connector {
         return Err("The approved connector differs from the saved route.".into());
     }
     Ok(actual)
@@ -26,7 +26,10 @@ struct Hub {
 }
 impl Hub {
     fn checked(route: &Value) -> Result<Self, String> {
-        let origin = checked_origin(text(route, "origin", 2048)?, text(route, "connector", 256)?)?;
+        let origin = connector_origin(text(route, "connector", 256)?)?;
+        if origin != text(route, "origin", 2048)? {
+            return Err("The approved connector differs from the saved route.".into());
+        }
         Ok(Self {
             origin,
             key: config_value("password")?,
@@ -150,9 +153,6 @@ pub fn sync(input: &Value, who: &Value) -> Answer {
                     &json!({"id":specimen["id"],"revision":specimen["revision"],"action":"acknowledge","reference":accession}),
                     who,
                 )?;
-                if status["referral"] != key {
-                    return Err("The hub status did not name this referral. Check the hub plugin version and dispatch.".into());
-                }
                 specimen = row("specimens", &input["id"])?;
             }
             if specimen["referral"]["id"] != key

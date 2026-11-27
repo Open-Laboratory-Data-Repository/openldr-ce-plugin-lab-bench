@@ -80,7 +80,6 @@ function FacilityPicker({ site, choose }) {
 function ReferralRoute({site, done}) {
   const [destination, setDestination] = useState("");
   const [connector, setConnector] = useState(null);
-  const [origin, setOrigin] = useState(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [choices, setChoices] = useState([]);
@@ -96,12 +95,11 @@ function ReferralRoute({site, done}) {
   });
   const route = lookup.data;
   const selected = connector ?? route?.connector ?? "";
-  const address = origin ?? route?.origin ?? "";
   async function save() {
     setBusy(true);
     try {
       await invoke("referral_route_save",{
-        facility:site.id, destination, origin:address, connector:selected, revision:route?.revision ?? 0,
+        facility:site.id, destination, connector:selected, revision:route?.revision ?? 0,
       }, {connectorId:selected});
       done();
     } catch(e) {
@@ -110,21 +108,17 @@ function ReferralRoute({site, done}) {
     }
   }
   return <>
-    <Heading title="Referral route" desc={site.name} items={[["Save route",save,busy || route === undefined || !choices.some(c => c.id === selected) || !address]]}/>
+    <Heading title="Referral route" desc={site.name} items={[["Save route",save,busy || route === undefined || !choices.some(c => c.id === selected)]]}/>
     <div className="fields">
       <Label htmlFor="hub-code">Destination code</Label>
-      <Input id="hub-code" value={destination} onChange={e=>{setDestination(e.target.value);setConnector(null);setOrigin(null);}}/>
+      <Input id="hub-code" value={destination} onChange={e=>{setDestination(e.target.value);setConnector(null);}}/>
       <Label htmlFor="hub-connector">Approved connector</Label>
-      <Select value={selected} onValueChange={id => {
-        const choice = choices.find(c => c.id === id);
-        setConnector(id);
-        setOrigin(id === route?.connector ? route.origin : "https://" + choice.allowedHost);
-      }}>
+      <Select value={selected} onValueChange={setConnector}>
         <SelectTrigger id="hub-connector"><SelectValue placeholder="Choose a connector" /></SelectTrigger>
         <SelectContent>{choices.map(c => <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>)}</SelectContent>
       </Select>
-      <Label htmlFor="hub-origin">Hub HTTPS origin</Label>
-      <Input id="hub-origin" value={address} onChange={e=>setOrigin(e.target.value)}/>
+      {route?.origin && <><Label htmlFor="hub-origin">Saved hub address</Label>
+        <output id="hub-origin">{route.origin}</output></>}
     </div>
     {(error || lookup.error) && <p role="alert">{error || lookup.error}</p>}
   </>;
