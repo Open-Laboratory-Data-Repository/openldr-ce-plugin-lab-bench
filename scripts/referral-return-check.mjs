@@ -16,7 +16,7 @@ export async function checkReturn() {
   const poller = required("BENCH_POLL_TOKEN");
   const other = required("BENCH_OTHER_POLL_TOKEN");
   assert.equal(new Set([staff, poller, other]).size, 3);
-  const id = required("BENCH_SPOKE_SPECIMEN");
+  const id = process.env.BENCH_SPOKE_RETURN_SPECIMEN || required("BENCH_SPOKE_SPECIMEN");
   const op = {
     kind: "invoke", entrypoint: "referral_link_poll",
     input: {route: required("BENCH_SPOKE_ROUTE"), limit: 1},

@@ -92,6 +92,25 @@ async function run(mode) {
       assert.deepEqual(await status(1),{state:"pending",referral});
       assert.deepEqual(await status(0),{state:"received",referral,accession:file.accession});
     }
+    scenario = "second sending account receives its own accession";
+    const referral = randomBytes(32).toString("hex");
+    const packet = {...packets[1], referral};
+    assert.deepEqual(success(await invoke(tokens[1], "referral_link_submit", {packet})), {state:"pending"});
+    let submission;
+    for (let offset = 0; !submission; offset += 100) {
+      const page = await staff("referral_link_pending", {facility, limit:100, offset});
+      submission = page.rows.find(row => row.packet.referral === referral);
+      if (offset + page.rows.length >= page.count) break;
+    }
+    assert.ok(submission);
+    const receipt = await staff("referral_link_match", {
+      facility, patientRef:patient, test, submission:submission.id,
+      revision:submission.revision, confirmSender:true,
+    });
+    assert.deepEqual(success(await invoke(tokens[1], "referral_link_status", {referral})),
+      {state:"received", referral, accession:receipt.accession});
+    assert.equal((await invoke(tokens[0], "referral_link_status", {referral})).data?.error, "Referral unavailable.");
+    if (process.argv[2] === "all") console.log("Synthetic receipt " + receipt.id + " received; cross-account status denied");
     return;
   }
   scenario = "hub operator positive control";
@@ -225,14 +244,33 @@ async function checkSend() {
   assert.equal((await sync()).data?.state, "pending");
 }
 
+const modes = ["permissions", "receipt", "send", "returns"];
 const mode = process.argv[2];
+let current = mode;
 try {
-  assert.ok(["permissions","receipt","send","returns"].includes(mode));
-  if (mode === "send") await checkSend();
-  else if (mode === "returns") await checkReturn();
-  else await run(mode);
-  console.log(mode + " PASS");
+  assert.ok(mode === "all" || modes.includes(mode));
+  if (mode === "all") {
+    // Validate the whole fixture before a scenario creates a receipt or edits a connector.
+    const keys = ["HUB_URL", "HUB_ORIGIN", "HUB_USERNAME", "SPOKE_URL", "HUB_FACILITY",
+      "HUB_TEST", "HUB_OTHER_TEST", "HUB_PATIENT_REF", "DISPATCH_A_FILE", "DISPATCH_B_FILE",
+      "SPOKE_CONNECTOR", "SPOKE_ROUTE", "SPOKE_SPECIMEN", "SPOKE_RETURN_SPECIMEN",
+      "HUB_SPECIMEN", "POLL_WORKFLOW"];
+    const tokens = ["SPOKE_A_TOKEN", "SPOKE_B_TOKEN", "HUB_OPERATOR_TOKEN",
+      "SPOKE_OPERATOR_TOKEN", "POLL_TOKEN", "OTHER_POLL_TOKEN"];
+    for (const key of [...keys, ...tokens]) assert.ok(process.env["BENCH_" + key]);
+    assert.equal(new Set(tokens.map(key => process.env["BENCH_" + key])).size, tokens.length);
+    assert.notEqual(new URL(process.env.BENCH_HUB_URL).origin, new URL(process.env.BENCH_SPOKE_URL).origin);
+    assert.notEqual(process.env.BENCH_SPOKE_SPECIMEN, process.env.BENCH_SPOKE_RETURN_SPECIMEN);
+  }
+  for (current of mode === "all" ? modes : [mode]) {
+    scenario = "configuration";
+    if (current === "send") await checkSend();
+    else if (current === "returns") await checkReturn();
+    else await run(current);
+    console.log(current + " PASS");
+  }
+  if (mode === "all") console.log("all PASS");
 } catch {
-  console.error((["permissions","receipt","send","returns"].includes(mode) ? mode : "configuration") + " " + scenario + " FAIL");
+  console.error((modes.includes(current) ? current : "configuration") + " " + scenario + " FAIL");
   process.exitCode = 1;
 }
