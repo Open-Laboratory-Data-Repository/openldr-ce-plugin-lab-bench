@@ -48,6 +48,18 @@ impl Hub {
             |_| json!({"state":"offline","message":"The secure connection to the hub failed."}),
         )?;
         let status = response.status_code();
+        if status == 599 {
+            let body = serde_json::from_slice::<Value>(&response.body()).unwrap_or(Value::Null);
+            let message = match body["openldr"]["transport"].as_str() {
+                Some("timeout") => Some("The hub connection timed out."),
+                Some("certificate") => Some("Check the trusted hub certificate."),
+                Some("unreachable") => Some("The hub could not be reached."),
+                _ => None,
+            };
+            if let Some(message) = message {
+                return Err(json!({"state":"offline","message":message}));
+            }
+        }
         if !(200..300).contains(&status) {
             return Err(
                 json!({"state":"attention","message":format!("Hub returned HTTP {status}. Check the route and account.")}),
@@ -83,7 +95,53 @@ fn persist_link(specimen: &Value, link: &Value, who: &Value, action: &str) -> An
 }
 
 pub fn sync(input: &Value, who: &Value, expected_route: Option<&Value>) -> Answer {
-    let mut specimen = row("specimens", &input["id"])?;
+    let specimen = row("specimens", &input["id"])?;
+    let dispatch = specimen["referral"]["id"].clone();
+    let previous_problem = specimen["referral"]["poll_problem"].clone();
+    let result = exchange(input, who, expected_route, specimen);
+    let state = match &result {
+        Ok(answer) if answer["state"] == "offline" => Some("offline"),
+        Ok(answer) if answer["state"] == "attention" => Some("attention"),
+        Err(_) if expected_route.is_some() => Some("attention"),
+        _ => None,
+    };
+    // Never store external error text. Clear a problem only after a successful exchange.
+    if state.is_some() || (!previous_problem.is_null() && result.is_ok()) {
+        let current = row("specimens", &input["id"])?;
+        let mut referral = current["referral"].clone();
+        if referral["id"] == dispatch
+            && !dispatch.is_null()
+            && referral["poll_problem"] == previous_problem
+            && (state.is_none()
+                || matches!(
+                    current["stage"].as_str(),
+                    Some("referred" | "referral_testing")
+                ))
+        {
+            let revision = current["revision"].as_i64().ok_or("Missing revision.")? + 1;
+            referral["poll_problem"] = state
+                .map(|state| json!({"state":state,"at":chrono::Utc::now().to_rfc3339()}))
+                .unwrap_or(Value::Null);
+            let action = if state.is_some() {
+                "referral_check_failed"
+            } else {
+                "referral_check_recovered"
+            };
+            write(vec![
+                update(&current, json!({"revision":revision,"referral":referral})),
+                event(&current, revision, who, action, ""),
+            ])?;
+        }
+    }
+    result
+}
+
+fn exchange(
+    input: &Value,
+    who: &Value,
+    expected_route: Option<&Value>,
+    mut specimen: Value,
+) -> Answer {
     if specimen["stage"] == "referral_returned" {
         return Ok(json!({"state":"returned"}));
     }
@@ -109,6 +167,11 @@ pub fn sync(input: &Value, who: &Value, expected_route: Option<&Value>) -> Answe
     let hub = Hub::checked(&route)?;
     let mut link = specimen["referral"]["exchange"].clone();
     if link.is_null() {
+        if expected_route.is_some() {
+            return Err(
+                "Open this older dispatch and choose Check now to prepare its packet.".into(),
+            );
+        }
         let packet = referrals::packet("referral_export", &json!({"id":specimen["id"]}), who)?;
         if packet["referral"] != key || packet["destination"] != destination {
             return Err("The dispatch changed. Reopen it.".into());
@@ -235,6 +298,10 @@ pub fn poll(input: &Value, who: &Value) -> Answer {
     if cursor.as_ref().map(|r| &r["after_id"]) == Some(&after) && next.is_none() {
         return Ok(counts);
     }
+    let previous_revision = cursor
+        .as_ref()
+        .and_then(|last| last["revision"].as_i64())
+        .unwrap_or(0);
     let step = if let Some(last) = cursor {
         json!({"op":"update","table":"referral_poll_cursors","key":{"id":id},"where":[eq("revision",&last["revision"])],"expect":1,"set":{"after_id":after,"revision":last["revision"].as_i64().ok_or("Invalid poll revision.")?+1}})
     } else {
@@ -243,9 +310,18 @@ pub fn poll(input: &Value, who: &Value) -> Answer {
             json!({"id":id,"facility":route["facility"],"after_id":after,"revision":1}),
         )
     };
-    write(vec![step])?;
+    if let Err(error) = write(vec![step]) {
+        // A competing poll already advanced this cursor. Other write failures still fail the run.
+        let current = row("referral_poll_cursors", &route["id"])?;
+        if current["revision"].as_i64().unwrap_or(0) > previous_revision {
+            return Ok(counts);
+        }
+        return Err(error);
+    }
     if let Some(specimen) = next {
         counts["checked"] = json!(1);
+        // A transport or hub refusal returns an attention count; local errors fail the envelope.
+        // The workflow condition checks both before marking the run successful.
         let result = sync(&json!({"id":specimen["id"]}), who, Some(&route))?;
         let counter = match result["state"].as_str() {
             Some("returned") => "returned",

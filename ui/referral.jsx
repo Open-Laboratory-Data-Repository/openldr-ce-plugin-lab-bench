@@ -28,7 +28,11 @@ export function Referral({ row, complete }) {
   const transferable = ["referred", "referral_testing"].includes(row.stage);
   const route = useQuery(transferable ? "referral_route_get" : null, {facility:row.facility,destination:r?.facility_code});
   const [progress, setProgress] = useState("");
-  const savedProgress = row.stage === "referral_returned"
+  const problem = transferable && r?.poll_problem;
+  const savedProgress = problem
+    ? (problem.state === "offline" ? "Hub connection failed" : "Referral needs attention") +
+      " (" + new Date(problem.at).toLocaleString() + "). Choose Check now for details."
+    : row.stage === "referral_returned"
     ? "Report returned for local verification."
     : row.stage === "referral_testing"
       ? "Received at the reference laboratory."

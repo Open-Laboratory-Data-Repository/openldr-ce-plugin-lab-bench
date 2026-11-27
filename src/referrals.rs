@@ -22,6 +22,15 @@ pub fn run(v: &Value, who: &Value) -> Answer {
             }
             let reason = choice["label"].as_str().unwrap();
             referral = json!({"id":hash(json!(["referral",r["id"],revision])),"destination":dest["id"],"site":dest["name"],"facility_code":dest["facilityCode"],"source":r["site"],"tracking":text(v,"tracking",160)?,"reason":reason,"reasonChoice":choice});
+            let route = crate::setup::referral_route(
+                &json!({"facility":r["facility"],"destination":dest["facilityCode"]}),
+                who,
+                false,
+            )?;
+            if !route.is_null() {
+                let packet = dispatch_packet(&r, &referral)?;
+                referral["exchange"] = json!({"origin":route["origin"],"connector":route["connector"],"packet":packet,"submitted":false});
+            }
             (
                 "referred",
                 format!("{} · {}", dest["name"].as_str().unwrap_or(""), reason),
@@ -64,6 +73,15 @@ pub fn run(v: &Value, who: &Value) -> Answer {
 
 const DISPATCH: &str = "openldr.laboratory.referral.v1";
 const RETURN: &str = "openldr.laboratory.return.v1";
+fn dispatch_packet(r: &Value, referral: &Value) -> Answer {
+    let dest = text(referral, "facility_code", 120)?;
+    let p = ce("patients.get", json!({"pluginRef":r["patient_ref"]}))?;
+    let test = ce("testCatalog.get", json!({"code":r["test"]}))?;
+    Ok(
+        json!({"kind":DISPATCH,"referral":referral["id"],"source_specimen":r["id"],"accession":r["accession"],"source":r["site"],"destination":dest,"patient":p["name"],"birthDate":p["birthDate"],"assay":r["assay"],"testCode":test["testCode"],"loinc":test["loinc"],"label":r["sample_label"],"tracking":referral["tracking"]}),
+    )
+}
+
 pub fn packet(op: &str, v: &Value, who: &Value) -> Answer {
     if op == "referral_receive" {
         let p = &v["packet"];
@@ -138,12 +156,10 @@ pub fn packet(op: &str, v: &Value, who: &Value) -> Answer {
         if !matches!(r["stage"].as_str(), Some("referred" | "referral_testing")) {
             return Err("Dispatch this test first.".into());
         }
-        let dest = text(&r["referral"], "facility_code", 120)?;
-        let p = ce("patients.get", json!({"pluginRef":r["patient_ref"]}))?;
-        let test = ce("testCatalog.get", json!({"code":r["test"]}))?;
-        return Ok(
-            json!({"kind":DISPATCH,"referral":r["referral"]["id"],"source_specimen":r["id"],"accession":r["accession"],"source":r["site"],"destination":dest,"patient":p["name"],"birthDate":p["birthDate"],"assay":r["assay"],"testCode":test["testCode"],"loinc":test["loinc"],"label":r["sample_label"],"tracking":r["referral"]["tracking"]}),
-        );
+        if let Some(packet) = r["referral"]["exchange"].get("packet") {
+            return Ok(packet.clone());
+        }
+        return dispatch_packet(&r, &r["referral"]);
     }
     if op == "referral_edition" {
         if r["stage"] != "released" || r["inbound"].is_null() {
