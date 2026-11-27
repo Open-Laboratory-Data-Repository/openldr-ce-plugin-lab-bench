@@ -11,21 +11,24 @@ fn config_value(name: &str) -> Result<String, String> {
         .ok_or_else(|| "An approved referral connector is required.".into())
 }
 
+pub fn checked_origin(expected: &str, connector: &str) -> Result<String, String> {
+    let actual = referral_route::origin(&config_value("baseUrl")?)
+        .map_err(|_| "Ask the connector administrator to set an HTTPS address without a path, query or credentials.")?;
+    if actual != expected || config_value("openldr.connectorId")? != connector {
+        return Err("The approved connector differs from the saved route.".into());
+    }
+    Ok(actual)
+}
+
 struct Hub {
     origin: String,
     key: String,
 }
 impl Hub {
     fn checked(route: &Value) -> Result<Self, String> {
-        let expected = text(route, "origin", 2048)?;
-        let actual = referral_route::origin(&config_value("baseUrl")?)?;
-        if actual != expected
-            || config_value("openldr.connectorId")? != text(route, "connector", 256)?
-        {
-            return Err("The approved connector differs from the saved route.".into());
-        }
+        let origin = checked_origin(text(route, "origin", 2048)?, text(route, "connector", 256)?)?;
         Ok(Self {
-            origin: actual,
+            origin,
             key: config_value("password")?,
         })
     }
@@ -59,17 +62,17 @@ impl Hub {
     }
 }
 
-fn persist_link(specimen: &Value, link: &Value) -> Answer {
+fn persist_link(specimen: &Value, link: &Value, who: &Value, action: &str) -> Answer {
     let revision = specimen["revision"]
         .as_i64()
         .ok_or("Missing specimen revision.")?
         + 1;
     let mut referral = specimen["referral"].clone();
     referral["exchange"] = link.clone();
-    write(vec![update(
-        specimen,
-        json!({"revision":revision,"referral":referral}),
-    )])?;
+    write(vec![
+        update(specimen, json!({"revision":revision,"referral":referral})),
+        event(specimen, revision, who, action, ""),
+    ])?;
     let mut saved = specimen.clone();
     saved["revision"] = json!(revision);
     saved["referral"] = referral;
@@ -105,11 +108,11 @@ pub fn sync(input: &Value, who: &Value) -> Answer {
             return Err("The dispatch changed. Reopen it.".into());
         }
         link = json!({"origin":route["origin"],"connector":route["connector"],"packet":packet,"submitted":false});
-        specimen = persist_link(&specimen, &link)?;
+        specimen = persist_link(&specimen, &link, who, "referral_send_prepared")?;
     }
     if link["origin"] != route["origin"] || link["connector"] != route["connector"] {
         return Err(
-            "This dispatch belongs to a different hub route. Reconcile it before sending.".into(),
+            "This dispatch belongs to a different hub route. Ask an administrator to restore the original connector and hub address, or use the dispatch file with the original hub.".into(),
         );
     }
     if link["submitted"] != true {
@@ -119,12 +122,18 @@ pub fn sync(input: &Value, who: &Value) -> Answer {
             _ => return Err("The hub returned an unknown submission state.".into()),
         }
         link["submitted"] = json!(true);
-        persist_link(&specimen, &link)?;
+        persist_link(&specimen, &link, who, "referral_submitted")?;
     }
     let status = match hub.call("referral_link_status", json!({"referral":key})) {
         Ok(s) => s,
         Err(problem) => return Ok(problem),
     };
+    if status["referral"] != key {
+        return Err(
+            "The hub status did not name this referral. Check the hub plugin version and dispatch."
+                .into(),
+        );
+    }
     specimen = row("specimens", &input["id"])?;
     if specimen["referral"]["id"] != key {
         return Err("The dispatch changed. Reopen it.".into());
@@ -141,6 +150,9 @@ pub fn sync(input: &Value, who: &Value) -> Answer {
                     &json!({"id":specimen["id"],"revision":specimen["revision"],"action":"acknowledge","reference":accession}),
                     who,
                 )?;
+                if status["referral"] != key {
+                    return Err("The hub status did not name this referral. Check the hub plugin version and dispatch.".into());
+                }
                 specimen = row("specimens", &input["id"])?;
             }
             if specimen["referral"]["id"] != key

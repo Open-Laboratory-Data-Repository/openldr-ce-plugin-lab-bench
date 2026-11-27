@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { useEffect, useState } from "react";
 import { Switch } from "@/components/ui/switch";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -82,6 +83,14 @@ function ReferralRoute({site, done}) {
   const [origin, setOrigin] = useState(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [choices, setChoices] = useState([]);
+  useEffect(() => {
+    let live = true;
+    window.openldr.ready.then(() => window.openldr.connectors.list()).then(rows => {
+      if (live) setChoices(rows.filter(row => row.enabled && row.kind === "sink" && row.allowedHost));
+    }).catch(e => { if (live) setError(e.message); });
+    return () => { live = false; };
+  }, []);
   const lookup = useQuery(destination.trim() ? "referral_route_get" : null, {
     facility:site.id, destination:destination.trim(),
   });
@@ -93,7 +102,7 @@ function ReferralRoute({site, done}) {
     try {
       await invoke("referral_route_save",{
         facility:site.id, destination, origin:address, connector:selected, revision:route?.revision ?? 0,
-      });
+      }, {connectorId:selected});
       done();
     } catch(e) {
       setError(e.message);
@@ -101,12 +110,19 @@ function ReferralRoute({site, done}) {
     }
   }
   return <>
-    <Heading title="Referral route" desc={site.name} items={[["Save route",save,busy || route === undefined || !selected || !address]]}/>
+    <Heading title="Referral route" desc={site.name} items={[["Save route",save,busy || route === undefined || !choices.some(c => c.id === selected) || !address]]}/>
     <div className="fields">
       <Label htmlFor="hub-code">Destination code</Label>
       <Input id="hub-code" value={destination} onChange={e=>{setDestination(e.target.value);setConnector(null);setOrigin(null);}}/>
-      <Label htmlFor="hub-connector">Connector ID</Label>
-      <Input id="hub-connector" value={selected} onChange={e=>setConnector(e.target.value)}/>
+      <Label htmlFor="hub-connector">Approved connector</Label>
+      <Select value={selected} onValueChange={id => {
+        const choice = choices.find(c => c.id === id);
+        setConnector(id);
+        setOrigin(id === route?.connector ? route.origin : "https://" + choice.allowedHost);
+      }}>
+        <SelectTrigger id="hub-connector"><SelectValue placeholder="Choose a connector" /></SelectTrigger>
+        <SelectContent>{choices.map(c => <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>)}</SelectContent>
+      </Select>
       <Label htmlFor="hub-origin">Hub HTTPS origin</Label>
       <Input id="hub-origin" value={address} onChange={e=>setOrigin(e.target.value)}/>
     </div>

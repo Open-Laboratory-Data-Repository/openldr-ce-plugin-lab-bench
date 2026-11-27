@@ -240,7 +240,7 @@ pub fn exchange(op: &str, input: &Value, owner: &str, owner_name: &Value) -> Ans
         None if submitting => {
             let values = json!({"id":id,"facility":binding["facility"],"owner":owner,"owner_name":owner_name,"packet":packet,"revision":1});
             if write(vec![insert("referral_submissions", values)]).is_ok() {
-                return Ok(reply(submitting, None, None));
+                return Ok(reply(key, submitting, None, None));
             }
             Some(lookup()?.ok_or("Could not store the referral submission.")?)
         }
@@ -248,7 +248,7 @@ pub fn exchange(op: &str, input: &Value, owner: &str, owner_name: &Value) -> Ans
     };
     let receipt = owned(receipt.as_ref(), owner, submitting.then_some(packet))?;
     if receipt["specimen"].is_null() {
-        return Ok(reply(submitting, None, None));
+        return Ok(reply(key, submitting, None, None));
     }
     let specimen = row("specimens", &receipt["specimen"])?;
     if specimen["facility"] != binding["facility"]
@@ -263,9 +263,14 @@ pub fn exchange(op: &str, input: &Value, owner: &str, owner_name: &Value) -> Ans
             &json!({"id":specimen["id"]}),
             &Value::Null,
         )?;
-        return Ok(reply(false, Some(&specimen["accession"]), Some(&result)));
+        return Ok(reply(
+            key,
+            false,
+            Some(&specimen["accession"]),
+            Some(&result),
+        ));
     }
-    Ok(reply(submitting, Some(&specimen["accession"]), None))
+    Ok(reply(key, submitting, Some(&specimen["accession"]), None))
 }
 
 pub fn pending(v: &Value) -> Answer {

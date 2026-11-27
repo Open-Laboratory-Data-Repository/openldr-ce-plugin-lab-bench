@@ -158,6 +158,7 @@ pub fn referral_route(v: &Value, who: &Value, save: bool) -> Answer {
     ce("facilities.get", json!({"id":facility}))?;
     let origin = crate::referral_route::origin(text(v, "origin", 2048)?)?;
     let connector = text(v, "connector", 256)?;
+    crate::referral_sync::checked_origin(&origin, connector)?;
     let revision = old["revision"].as_i64().unwrap_or(0);
     if v["revision"] != revision {
         return Err("Route changed. Reopen the route.".into());

@@ -22,13 +22,22 @@ pub fn owned<'a>(
     Ok(receipt)
 }
 
-pub fn reply(submit: bool, accession: Option<&Value>, packet: Option<&Value>) -> Value {
-    match (submit, accession, packet) {
+pub fn reply(
+    referral: &str,
+    submit: bool,
+    accession: Option<&Value>,
+    packet: Option<&Value>,
+) -> Value {
+    let mut response = match (submit, accession, packet) {
         (_, None, _) => json!({"state":"pending"}),
         (true, Some(_), _) => json!({"state":"received"}),
         (false, Some(id), None) => json!({"state":"received","accession":id}),
         (false, Some(id), Some(p)) => json!({"state":"released","accession":id,"packet":p}),
+    };
+    if !submit {
+        response["referral"] = json!(referral);
     }
+    response
 }
 
 pub fn verify_inbound(
@@ -91,18 +100,21 @@ mod tests {
     fn releases_disclose_only_the_fields_for_the_request() {
         let id = json!("REF-test");
         let edition = json!({"edition":1});
-        assert_eq!(reply(false, None, None), json!({"state":"pending"}));
         assert_eq!(
-            reply(true, Some(&id), Some(&edition)),
+            reply("r", false, None, None),
+            json!({"state":"pending","referral":"r"})
+        );
+        assert_eq!(
+            reply("r", true, Some(&id), Some(&edition)),
             json!({"state":"received"})
         );
         assert_eq!(
-            reply(false, Some(&id), None),
-            json!({"state":"received","accession":id})
+            reply("r", false, Some(&id), None),
+            json!({"state":"received","referral":"r","accession":id})
         );
         assert_eq!(
-            reply(false, Some(&id), Some(&edition)),
-            json!({"state":"released","accession":id,"packet":edition})
+            reply("r", false, Some(&id), Some(&edition)),
+            json!({"state":"released","referral":"r","accession":id,"packet":edition})
         );
     }
 }

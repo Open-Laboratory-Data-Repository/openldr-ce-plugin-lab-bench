@@ -87,8 +87,8 @@ async function run(mode) {
       const refused = await invoke(tokens[2],"referral_link_match",{...match,submission:b.id,revision:b.revision,confirmSender:true});
       assert.equal(refused.ok,true);
       assert.ok(["Another submission owns this receipt.","The dispatch differs from the received specimen."].includes(refused.data?.error));
-      assert.deepEqual(await status(1),{state:"pending"});
-      assert.deepEqual(await status(0),{state:"received",accession:file.accession});
+      assert.deepEqual(await status(1),{state:"pending",referral});
+      assert.deepEqual(await status(0),{state:"received",referral,accession:file.accession});
     }
     return;
   }

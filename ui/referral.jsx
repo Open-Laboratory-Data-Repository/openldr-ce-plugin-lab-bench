@@ -1,3 +1,4 @@
+import { referralError } from "./referral-error.mjs";
 import { readPacket, referralKind, savePacket } from "./packets";
 import { PatientField } from "./patient";
 import { useState } from "react";
@@ -36,9 +37,7 @@ export function Referral({ row, complete }) {
       setProgress(next.message || ({pending:"Awaiting a match at the hub.",received:"Received at the hub.",returned:"Report returned for local verification."}[next.state]));
       if (next.state === "returned" || (next.state === "received" && row.stage === "referred")) complete(row.id);
     } catch (e) {
-      fail(e.message === "fetch failed"
-        ? "Could not connect securely to the hub. Check the connection and certificate, then choose Check now or Export dispatch file."
-        : e.message);
+      fail(referralError(e.message));
     } finally {
       wait(false);
     }
