@@ -987,8 +987,7 @@
           {
             "name": "revision",
             "type": "integer",
-            "nullable": false,
-            "default": 0
+            "nullable": true
           },
           {
             "name": "active_source",

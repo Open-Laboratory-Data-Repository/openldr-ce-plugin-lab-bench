@@ -129,7 +129,12 @@ pub fn referral_account(v: &Value, who: &Value) -> Answer {
         changes["facility"] = json!(facility);
         insert("referral_accounts", changes)
     } else {
-        json!({"op":"update","table":"referral_accounts","key":{"id":account},"where":[eq("revision",&json!(revision))],"expect":1,"set":changes})
+        let previous = if old["revision"].is_null() {
+            json!({"column":"revision","op":"is_null","value":true})
+        } else {
+            eq("revision", &old["revision"])
+        };
+        json!({"op":"update","table":"referral_accounts","key":{"id":account},"where":[previous],"expect":1,"set":changes})
     };
     write(vec![step])?;
     Ok(json!({"enabled":enabled,"revision":revision+1}))
