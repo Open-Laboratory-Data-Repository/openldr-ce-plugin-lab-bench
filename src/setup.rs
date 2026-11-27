@@ -139,3 +139,39 @@ pub fn referral_account(v: &Value, who: &Value) -> Answer {
     write(vec![step])?;
     Ok(json!({"enabled":enabled,"revision":revision+1}))
 }
+
+pub fn referral_route(v: &Value, who: &Value, save: bool) -> Answer {
+    let facility = text(v, "facility", 200)?;
+    let destination = text(v, "destination", 120)?;
+    let id = hash(json!([facility, destination]));
+    let old = read(json!({"table":"referral_routes","where":[eq("id",&json!(id))],"limit":1}))?
+        ["rows"]
+        .get(0)
+        .cloned()
+        .unwrap_or(Value::Null);
+    if !save {
+        return Ok(old);
+    }
+    if who["facilities"] != "*" {
+        return Err("Lab-wide settings require an unrestricted administrator.".into());
+    }
+    ce("facilities.get", json!({"id":facility}))?;
+    let origin = crate::referral_route::origin(text(v, "origin", 2048)?)?;
+    let connector = text(v, "connector", 256)?;
+    let revision = old["revision"].as_i64().unwrap_or(0);
+    if v["revision"] != revision {
+        return Err("Route changed. Reopen the route.".into());
+    }
+    let mut changes =
+        json!({"connector":connector,"origin":origin,"revision":revision+1,"author":who["userId"]});
+    let step = if old.is_null() {
+        changes["id"] = json!(id);
+        changes["facility"] = json!(facility);
+        changes["destination"] = json!(destination);
+        insert("referral_routes", changes)
+    } else {
+        json!({"op":"update","table":"referral_routes","key":{"id":id},"where":[eq("revision",&json!(revision))],"expect":1,"set":changes})
+    };
+    write(vec![step])?;
+    Ok(json!({"revision":revision+1}))
+}

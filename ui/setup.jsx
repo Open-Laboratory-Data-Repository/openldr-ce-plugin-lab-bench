@@ -76,6 +76,44 @@ function FacilityPicker({ site, choose }) {
     </>
   );
 }
+function ReferralRoute({site, done}) {
+  const [destination, setDestination] = useState("");
+  const [connector, setConnector] = useState(null);
+  const [origin, setOrigin] = useState(null);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const lookup = useQuery(destination.trim() ? "referral_route_get" : null, {
+    facility:site.id, destination:destination.trim(),
+  });
+  const route = lookup.data;
+  const selected = connector ?? route?.connector ?? "";
+  const address = origin ?? route?.origin ?? "";
+  async function save() {
+    setBusy(true);
+    try {
+      await invoke("referral_route_save",{
+        facility:site.id, destination, origin:address, connector:selected, revision:route?.revision ?? 0,
+      });
+      done();
+    } catch(e) {
+      setError(e.message);
+      setBusy(false);
+    }
+  }
+  return <>
+    <Heading title="Referral route" desc={site.name} items={[["Save route",save,busy || route === undefined || !selected || !address]]}/>
+    <div className="fields">
+      <Label htmlFor="hub-code">Destination code</Label>
+      <Input id="hub-code" value={destination} onChange={e=>{setDestination(e.target.value);setConnector(null);setOrigin(null);}}/>
+      <Label htmlFor="hub-connector">Connector ID</Label>
+      <Input id="hub-connector" value={selected} onChange={e=>setConnector(e.target.value)}/>
+      <Label htmlFor="hub-origin">Hub HTTPS origin</Label>
+      <Input id="hub-origin" value={address} onChange={e=>setOrigin(e.target.value)}/>
+    </div>
+    {(error || lookup.error) && <p role="alert">{error || lookup.error}</p>}
+  </>;
+}
+
 function ReferralAccount({site, done}) {
   const [account,setAccount]=useState("");
   const [source,setSource]=useState("");
@@ -157,7 +195,7 @@ function Settings({ initial, saved }) {
       <Heading
         title="Settings"
         desc={dirty ? "Unsaved changes" : undefined}
-        items={[["Save settings", save, busy || !dirty],["Bind referral account",()=>open({kind:"account"}),!site || dirty]]}
+        items={[["Save settings", save, busy || !dirty],["Bind referral account",()=>open({kind:"account"}),!site || dirty],["Referral route",()=>open({kind:"route"}),!site || dirty]]}
       />
       <div className="settings-panel">
         <div className="setting-row">
@@ -205,7 +243,7 @@ function Settings({ initial, saved }) {
       >
         <SheetContent hideClose className="benchsheet">
           <SheetActions>
-            {editor?.kind === "account" ? <ReferralAccount site={site} done={()=>open(null)}/> : editor?.kind === "facility" ? (
+            {editor?.kind === "route" ? <ReferralRoute site={site} done={()=>open(null)}/> : editor?.kind === "account" ? <ReferralAccount site={site} done={()=>open(null)}/> : editor?.kind === "facility" ? (
               <FacilityPicker
                 site={site}
                 choose={(s) => {

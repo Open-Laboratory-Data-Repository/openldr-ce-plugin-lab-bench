@@ -86,7 +86,9 @@
       "referral_account_save",
       "referral_link_pending",
       "referral_link_match",
-      "referral_account_get"
+      "referral_account_get",
+      "referral_route_get",
+      "referral_route_save"
     ],
     "wasi": true,
     "limits": {
@@ -1068,6 +1070,50 @@
           "id"
         ],
         "facilityColumn": "facility"
+      },
+      {
+        "name": "referral_routes",
+        "columns": [
+          {
+            "name": "id",
+            "type": "text",
+            "nullable": false
+          },
+          {
+            "name": "facility",
+            "type": "text",
+            "nullable": false
+          },
+          {
+            "name": "destination",
+            "type": "text",
+            "nullable": false
+          },
+          {
+            "name": "connector",
+            "type": "text",
+            "nullable": false
+          },
+          {
+            "name": "origin",
+            "type": "text",
+            "nullable": false
+          },
+          {
+            "name": "author",
+            "type": "text",
+            "nullable": false
+          },
+          {
+            "name": "revision",
+            "type": "integer",
+            "nullable": false
+          }
+        ],
+        "primaryKey": [
+          "id"
+        ],
+        "facilityColumn": "facility"
       }
     ],
     "permissions": [
@@ -1284,6 +1330,13 @@
         "bench.operate"
       ],
       "referral_account_get": [
+        "bench.configure"
+      ],
+      "referral_route_get": [
+        "bench.operate",
+        "bench.configure"
+      ],
+      "referral_route_save": [
         "bench.configure"
       ]
     },
