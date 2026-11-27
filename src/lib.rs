@@ -13,6 +13,8 @@ mod quality;
 #[cfg(any(test, target_arch = "wasm32"))]
 mod referral_route;
 #[cfg(target_arch = "wasm32")]
+mod referral_sync;
+#[cfg(target_arch = "wasm32")]
 mod referrals;
 #[cfg(target_arch = "wasm32")]
 mod reports;
@@ -93,6 +95,7 @@ mod plugin {
             return crate::referrals::exchange(op, &v, actor, &who["displayName"]);
         }
         match op {
+            "referral_link_sync" => return crate::referral_sync::sync(&v, &who),
             "referral_route_get" => return crate::setup::referral_route(&v, &who, false),
             "referral_route_save" => return crate::setup::referral_route(&v, &who, true),
             "referral_account_save" => return crate::setup::referral_account(&v, &who),
@@ -621,6 +624,7 @@ mod plugin {
     endpoint!(statistics);
     endpoint!(referral_link_submit);
     endpoint!(referral_link_status);
+    endpoint!(referral_link_sync);
     endpoint!(referral_route_get);
     endpoint!(referral_route_save);
     endpoint!(referral_account_get);

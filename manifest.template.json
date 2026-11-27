@@ -5,7 +5,7 @@
   "description": "Patient registration, requisitions, reception, testing and laboratory reports.",
   "license": "Apache-2.0",
   "compatibility": {
-    "ceVersion": ">=0.1.13"
+    "ceVersion": ">=0.1.14"
   },
   "capabilities": [
     {
@@ -24,6 +24,13 @@
         "DiagnosticReport",
         "Provenance"
       ]
+    },
+    {
+      "kind": "host:connectors"
+    },
+    {
+      "kind": "net-egress",
+      "allowedHosts": []
     }
   ],
   "payload": {
@@ -88,7 +95,8 @@
       "referral_link_match",
       "referral_account_get",
       "referral_route_get",
-      "referral_route_save"
+      "referral_route_save",
+      "referral_link_sync"
     ],
     "wasi": true,
     "limits": {
@@ -1338,6 +1346,9 @@
       ],
       "referral_route_save": [
         "bench.configure"
+      ],
+      "referral_link_sync": [
+        "bench.operate"
       ]
     },
     "ui": {

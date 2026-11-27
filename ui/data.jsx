@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
-export async function invoke(name, input = {}) {
+export async function invoke(name, input = {}, options) {
   await window.openldr.ready;
-  const response = await window.openldr.invoke(name, input);
+  const response = await window.openldr.invoke(name, input, options);
   if (response?.error)
     throw Error(
       typeof response.error === "string"

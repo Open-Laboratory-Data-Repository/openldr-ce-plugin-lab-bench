@@ -25,6 +25,21 @@ export function Referral({ row, complete }) {
   const reasons = useQuery("setup_get", {}).data?.lists.referrals;
   const r = row.referral;
   const transferable = ["referred", "referral_testing"].includes(row.stage);
+  const route = useQuery(transferable ? "referral_route_get" : null, {facility:row.facility,destination:r?.facility_code});
+  const [progress, setProgress] = useState("");
+  async function syncReferral() {
+    wait(true);
+    fail("");
+    try {
+      const next = await invoke("referral_link_sync", {id:row.id}, {connectorId:route.data.connector});
+      setProgress(next.message || ({pending:"Awaiting a match at the hub.",received:"Received at the hub.",returned:"Report returned for local verification."}[next.state]));
+      if (next.state === "returned" || (next.state === "received" && row.stage === "referred")) complete(row.id);
+    } catch (e) {
+      fail(e.message);
+    } finally {
+      wait(false);
+    }
+  }
   async function exportDispatch() {
     try {
       await savePacket(
@@ -96,12 +111,15 @@ export function Referral({ row, complete }) {
           ...items.map(([l, a, d]) => [l, () => act(a), d || busy]),
           ...(transferable
             ? [
+                ...(route.data ? [["Check now", syncReferral, busy]] : []),
                 ["Export dispatch file", exportDispatch],
                 ["Accept returned file", importReturn, !packet || busy],
               ]
             : []),
         ]}
       />
+      {progress && <p role="status">{progress}</p>}
+      {route.error && <p role="alert">{route.error}</p>}
       {r && (
         <dl className="facts">
           <dt>Reference lab</dt>
