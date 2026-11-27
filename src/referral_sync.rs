@@ -106,7 +106,7 @@ pub fn sync(input: &Value, who: &Value, expected_route: Option<&Value>) -> Answe
         _ => None,
     };
     // Never store external error text. Clear a problem only after a successful exchange.
-    if state.is_some() || (!previous_problem.is_null() && result.is_ok()) {
+    if previous_problem["state"].as_str() != state && (state.is_some() || result.is_ok()) {
         let current = row("specimens", &input["id"])?;
         let mut referral = current["referral"].clone();
         if referral["id"] == dispatch
@@ -166,10 +166,18 @@ fn exchange(
     }
     let hub = Hub::checked(&route)?;
     let mut link = specimen["referral"]["exchange"].clone();
-    if link.is_null() {
+    if !link.is_null()
+        && (link["origin"] != route["origin"] || link["connector"] != route["connector"])
+    {
+        return Err(
+            "This dispatch belongs to a different hub route. Ask an administrator to restore the original connector and hub address, or use the dispatch file with the original hub.".into(),
+        );
+    }
+    if link["packet"].is_null() {
         if expected_route.is_some() {
             return Err(
-                "Open this older dispatch and choose Check now to prepare its packet.".into(),
+                "Ask a staff member with patient access to open the dispatch and choose Check now."
+                    .into(),
             );
         }
         let packet = referrals::packet("referral_export", &json!({"id":specimen["id"]}), who)?;
@@ -178,11 +186,6 @@ fn exchange(
         }
         link = json!({"origin":route["origin"],"connector":route["connector"],"packet":packet,"submitted":false});
         specimen = persist_link(&specimen, &link, who, "referral_send_prepared")?;
-    }
-    if link["origin"] != route["origin"] || link["connector"] != route["connector"] {
-        return Err(
-            "This dispatch belongs to a different hub route. Ask an administrator to restore the original connector and hub address, or use the dispatch file with the original hub.".into(),
-        );
     }
     if link["submitted"] != true {
         match hub.call("referral_link_submit", json!({"packet":link["packet"]})) {

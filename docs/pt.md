@@ -80,3 +80,5 @@ Execute o fluxo e consulte o histórico. Cada execução verifica no máximo um 
 Para emitir o laudo, o revisor no destino precisa de acesso ao Lab Bench, permissão para revisar resultados, acesso a todas as unidades e a permissão patients.find ou patients.view.
 
 Quando a equipe encaminha uma amostra com uma rota salva, o Lab Bench prepara o arquivo imediatamente. A próxima verificação agendada dessa amostra envia o arquivo. Para um encaminhamento anterior à configuração da rota ou a este recurso, selecione **Check now** uma vez. A ficha mostra o horário da falha. Uma verificação bem-sucedida remove o aviso. O CE cifra os cabeçalhos ao salvar. Exporte um modelo com o campo de cabeçalhos vazio. Nunca distribua uma chave ativa com um fluxo exportado.
+
+A exportação e as novas tentativas usam o arquivo preparado. Alterações posteriores nos dados do paciente não o modificam. Se a preparação falhar ao encaminhar a amostra, um profissional com acesso ao paciente pode selecionar **Check now** para preparar o arquivo.

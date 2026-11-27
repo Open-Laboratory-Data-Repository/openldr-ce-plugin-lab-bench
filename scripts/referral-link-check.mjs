@@ -198,6 +198,20 @@ async function checkSend() {
     const denied = await sync();
     assert.equal(denied.data?.state, "attention");
     assert.match(denied.data.message, /HTTP (401|403)/);
+    scenario = "repeated refusal preserves the revision and failure event";
+    const specimen = async () => (await invoke("specimen")).data.row;
+    const beforeRetry = await specimen();
+    const failureCount = async () => {
+      const history = await invoke("history");
+      return history.data.rows.filter(event => event.action === "referral_check_failed").length;
+    };
+    const failures = await failureCount();
+    assert.ok(failures > 0);
+    assert.equal((await sync()).data?.state, "attention");
+    const afterRetry = await specimen();
+    assert.equal(afterRetry.revision, beforeRetry.revision);
+    assert.deepEqual(afterRetry.referral.poll_problem, beforeRetry.referral.poll_problem);
+    assert.equal(await failureCount(), failures);
     scenario = "disabled connector";
     await patch({enabled: false});
     const disabled = await sync();

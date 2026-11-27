@@ -92,3 +92,5 @@ Run the workflow and check its history. Each run checks at most one referral. Th
 The hub reviewer needs permission to review bench results, access to Lab Bench, unrestricted facility scope and either patients.find or patients.view to issue the report.
 
 When staff dispatch a specimen with a saved route, Lab Bench prepares the packet immediately. The next scheduled check for that specimen sends it. For a dispatch created before route setup or before this feature, choose **Check now** once. A failed check shows its time on the referral sheet. A successful check clears the notice. CE seals the workflow headers when you save. Export a template with the headers field empty. Never distribute a live key with an exported workflow.
+
+File exports and retries use the packet as prepared. Later edits to patient details do not change it. If preparation fails at dispatch, a staff member with patient access can choose **Check now** to prepare it.

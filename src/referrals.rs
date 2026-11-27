@@ -28,7 +28,14 @@ pub fn run(v: &Value, who: &Value) -> Answer {
                 false,
             )?;
             if !route.is_null() {
-                let packet = dispatch_packet(&r, &referral)?;
+                let packet = match dispatch_packet(&r, &referral) {
+                    Ok(packet) => packet,
+                    Err(_) => {
+                        referral["poll_problem"] =
+                            json!({"state":"attention","at":chrono::Utc::now().to_rfc3339()});
+                        Value::Null
+                    }
+                };
                 referral["exchange"] = json!({"origin":route["origin"],"connector":route["connector"],"packet":packet,"submitted":false});
             }
             (
@@ -156,7 +163,10 @@ pub fn packet(op: &str, v: &Value, who: &Value) -> Answer {
         if !matches!(r["stage"].as_str(), Some("referred" | "referral_testing")) {
             return Err("Dispatch this test first.".into());
         }
-        if let Some(packet) = r["referral"]["exchange"].get("packet") {
+        let packet = &r["referral"]["exchange"]["packet"];
+        if !packet.is_null() {
+            ce("patients.get", json!({"pluginRef":r["patient_ref"]}))?;
+            ce("testCatalog.get", json!({"code":r["test"]}))?;
             return Ok(packet.clone());
         }
         return dispatch_packet(&r, &r["referral"]);

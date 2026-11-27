@@ -80,3 +80,5 @@ Exécutez le workflow et consultez son historique. Chaque exécution vérifie au
 Pour émettre le rapport, le réviseur du laboratoire destinataire doit avoir accès à Lab Bench, la permission de valider les résultats, une portée couvrant tous les sites et la permission patients.find ou patients.view.
 
 Lorsqu’un agent envoie un prélèvement avec une route enregistrée, Lab Bench prépare le fichier immédiatement. La prochaine vérification planifiée de ce prélèvement l’envoie. Pour un envoi antérieur à la configuration de la route ou à cette fonctionnalité, choisissez **Check now** une fois. La fiche affiche l’heure du dernier échec. Une vérification réussie efface cet avis. CE chiffre les en-têtes à l’enregistrement. Exportez un modèle avec le champ des en-têtes vide. Ne distribuez jamais de clé active avec un workflow exporté.
+
+Les exports et les nouvelles tentatives utilisent le fichier préparé. Les corrections ultérieures du dossier patient ne le modifient pas. Si la préparation échoue lors de l’envoi, un agent ayant accès au patient peut choisir **Check now** pour la relancer.

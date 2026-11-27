@@ -31,7 +31,7 @@ export function Referral({ row, complete }) {
   const problem = transferable && r?.poll_problem;
   const savedProgress = problem
     ? (problem.state === "offline" ? "Hub connection failed" : "Referral needs attention") +
-      " (" + new Date(problem.at).toLocaleString() + "). Choose Check now for details."
+      " since " + new Date(problem.at).toLocaleString() + ". Choose Check now for details."
     : row.stage === "referral_returned"
     ? "Report returned for local verification."
     : row.stage === "referral_testing"
