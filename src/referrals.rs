@@ -111,7 +111,25 @@ pub fn packet(op: &str, v: &Value, who: &Value) -> Answer {
         }
         let request = json!({"accession":accession,"facility":site["id"],"patientRef":v["patientRef"],"test":test["code"],"requester":text(p,"source",160)?});
         let link = json!({"referral":key,"source_specimen":text(p,"source_specimen",128)?,"source":p["source"],"source_accession":text(p,"accession",120)?,"destination":p["destination"]});
-        let mut saved = make_order(&request, who, false, Some(&link))?;
+        let mut saved = match make_order(&request, who, false, Some(&link)) {
+            Ok(saved) => saved,
+            Err(error) => {
+                let concurrent = read(
+                    json!({"table":"specimens","where":[eq("accession",&json!(accession)),eq("facility",&site["id"])],"limit":1}),
+                )?;
+                if let Some(r) = concurrent["rows"].get(0) {
+                    if r["inbound"]["referral"] == key
+                        && r["patient_ref"] == v["patientRef"]
+                        && r["test"] == test["code"]
+                    {
+                        return Ok(
+                            json!({"id":r["id"],"accession":accession,"caseId":r["case_id"]}),
+                        );
+                    }
+                }
+                return Err(error);
+            }
+        };
         saved["accession"] = json!(accession);
         return Ok(saved);
     }
@@ -233,7 +251,10 @@ pub fn exchange(op: &str, input: &Value, owner: &str) -> Answer {
         return Ok(reply(submitting, None, None));
     }
     let specimen = row("specimens", &receipt["specimen"])?;
-    if specimen["facility"] != binding["facility"] || specimen["inbound"]["referral"] != key {
+    if specimen["facility"] != binding["facility"]
+        || specimen["inbound"]["referral"] != key
+        || specimen["inbound"]["submission"] != id
+    {
         return Err(UNAVAILABLE.into());
     }
     if !submitting && specimen["stage"] == "released" {
@@ -245,4 +266,71 @@ pub fn exchange(op: &str, input: &Value, owner: &str) -> Answer {
         return Ok(reply(false, Some(&specimen["accession"]), Some(&result)));
     }
     Ok(reply(submitting, Some(&specimen["accession"]), None))
+}
+
+pub fn pending(v: &Value) -> Answer {
+    let facility = text(v, "facility", 200)?;
+    read(
+        json!({"table":"referral_submissions","where":[eq("facility",&json!(facility)),eq("pending",&json!(true))],"orderBy":[{"column":"id"}],"count":true,"limit":v["limit"].as_u64().unwrap_or(10).clamp(1,100),"offset":v["offset"].as_u64().unwrap_or(0)}),
+    )
+}
+
+pub fn match_submission(v: &Value, who: &Value) -> Answer {
+    let id = text(v, "submission", 64)?;
+    let submission = row("referral_submissions", &json!(id))?;
+    let facility = text(v, "facility", 200)?;
+    if submission["facility"] != facility || v["confirmSender"] != true {
+        return Err("Confirm the sending account and receiving facility.".into());
+    }
+    let binding = row("referral_accounts", &submission["owner"])?;
+    let dispatch = &submission["packet"];
+    if binding["enabled"] != true
+        || binding["facility"] != facility
+        || binding["source"] != dispatch["source"]
+    {
+        return Err("The sending account binding has changed.".into());
+    }
+    let revision = submission["revision"]
+        .as_i64()
+        .ok_or("Missing submission revision.")?;
+    if submission["pending"] == true && v["revision"] != revision {
+        return Err("Reopen the pending submission.".into());
+    }
+    let mut request = v.clone();
+    request["packet"] = dispatch.clone();
+    let receipt = packet("referral_receive", &request, who)?;
+    let specimen = row("specimens", &receipt["id"])?;
+    let inbound = &specimen["inbound"];
+    crate::exchange_receipt::verify_inbound(inbound, dispatch, id)?;
+    if !inbound["submission"].is_null() {
+        if inbound["submission"] == id && submission["specimen"] == specimen["id"] {
+            return Ok(receipt);
+        }
+        return Err("Another submission owns this receipt.".into());
+    }
+    let mut tagged = inbound.clone();
+    tagged["submission"] = json!(id);
+    let next = specimen["revision"]
+        .as_i64()
+        .ok_or("Missing specimen revision.")?
+        + 1;
+    // Link both rows in one transaction. Concurrent matches cannot transfer an existing report.
+    let changes = vec![
+        update(&specimen, json!({"inbound":tagged,"revision":next})),
+        event(
+            &specimen,
+            next,
+            who,
+            "referral_match",
+            "Sending account confirmed",
+        ),
+        json!({"op":"update","table":"referral_submissions","key":{"id":id},"where":[eq("revision",&json!(revision))],"expect":1,"set":{"pending":false,"specimen":specimen["id"],"revision":revision+1}}),
+    ];
+    if write(changes).is_err() {
+        let after = row("referral_submissions", &json!(id))?;
+        if after["specimen"] != specimen["id"] {
+            return Err("Receipt changed. Reopen the submission.".into());
+        }
+    }
+    Ok(receipt)
 }

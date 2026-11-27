@@ -26,14 +26,14 @@ export function Waiting({ query, title }) {
     </>
   );
 }
-export function Registration({ complete }) {
+export function Registration({ complete, fixedSite, cancel }) {
   const [form, set] = useState({
       given: "",
       family: "",
       birthDate: "",
       identifier: "",
     }),
-    [site, change] = useState(null),
+    [site, change] = useState(fixedSite || null),
     [busy, pending] = useState(false),
     [error, fail] = useState("");
   async function save() {
@@ -52,6 +52,7 @@ export function Registration({ complete }) {
         title="Register patient"
         desc="Create the patient in the CE register using the facility’s identifier."
         items={[
+          ...(cancel ? [["Cancel", cancel, busy]] : []),
           [
             "Register patient",
             save,
@@ -75,12 +76,12 @@ export function Registration({ complete }) {
             set={(value) => set({ ...form, [k]: value })}
           />
         ))}
-        <DirectoryField
+        {fixedSite ? <p>Receiving facility: {fixedSite.label}</p> : <DirectoryField
           kind="facility"
           label="Facility"
           selection={site}
           set={change}
-        />
+        />}
       </div>
       {error && (
         <p role="alert" className="error">

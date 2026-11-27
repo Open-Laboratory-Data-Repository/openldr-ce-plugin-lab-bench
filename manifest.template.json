@@ -82,7 +82,10 @@
       "referral_edition",
       "referral_apply",
       "referral_link_submit",
-      "referral_link_status"
+      "referral_link_status",
+      "referral_account_save",
+      "referral_link_pending",
+      "referral_link_match"
     ],
     "wasi": true,
     "limits": {
@@ -1018,6 +1021,12 @@
             "name": "revision",
             "type": "integer",
             "nullable": false
+          },
+          {
+            "name": "pending",
+            "type": "boolean",
+            "nullable": false,
+            "default": true
           }
         ],
         "primaryKey": [
@@ -1229,6 +1238,15 @@
       ],
       "referral_link_status": [
         "bench.referral_exchange"
+      ],
+      "referral_account_save": [
+        "bench.configure"
+      ],
+      "referral_link_pending": [
+        "bench.operate"
+      ],
+      "referral_link_match": [
+        "bench.operate"
       ]
     },
     "ui": {

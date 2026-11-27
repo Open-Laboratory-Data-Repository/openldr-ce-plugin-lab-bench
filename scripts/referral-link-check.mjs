@@ -3,7 +3,7 @@ import { randomBytes } from "node:crypto";
 import { readFile } from "node:fs/promises";
 
 let scenario = "configuration";
-async function permissions() {
+async function run(mode) {
   const required = (key) => {
     assert.ok(process.env[key], "Missing " + key);
     return process.env[key];
@@ -32,6 +32,44 @@ async function permissions() {
     assert.ok(result.data && !result.data.error);
     return result.data;
   };
+  if (mode === "receipt") {
+    const facility = required("BENCH_HUB_FACILITY");
+    const test = required("BENCH_HUB_TEST");
+    const staff = (name, input) => invoke(tokens[2],name,input).then(success);
+    for (const order of ["file first", "link first", "simultaneous"]) {
+      scenario = "receipt " + order;
+      const referral = randomBytes(32).toString("hex");
+      const packet = {...packets[0],referral};
+      const match = {facility,patientRef:patient,test};
+      const receive = () => staff("referral_receive",{...match,packet});
+      const submit = (index) => invoke(tokens[index],"referral_link_submit",{packet:{...packets[index],referral}}).then(success);
+      const status = (index) => invoke(tokens[index],"referral_link_status",{referral}).then(success);
+      if (order === "file first") await receive();
+      assert.deepEqual(await submit(0),{state:"pending"});
+      assert.deepEqual(await submit(0),{state:"pending"});
+      await submit(1);
+      const rows = [];
+      for (let offset=0; ;offset+=100) {
+        const page = await staff("referral_link_pending",{facility,limit:100,offset});
+        rows.push(...page.rows.filter(r=>r.packet.referral===referral));
+        if (offset+page.rows.length>=page.count || !page.rows.length) break;
+      }
+      assert.equal(rows.length,2);
+      const [a,b] = [0,1].map(i=>rows.find(r=>r.packet.source===packets[i].source));
+      assert.ok(a && b && a.id!==b.id);
+      const link = (r) => staff("referral_link_match",{...match,submission:r.id,revision:r.revision,confirmSender:true});
+      const [linked,file] = order==="simultaneous" ? await Promise.all([link(a),receive()]) : [await link(a), await receive()];
+      assert.equal(linked.id,file.id);
+      assert.equal(linked.caseId,file.caseId);
+      assert.equal((await link(a)).id,file.id);
+      const refused = await invoke(tokens[2],"referral_link_match",{...match,submission:b.id,revision:b.revision,confirmSender:true});
+      assert.equal(refused.ok,true);
+      assert.ok(["Another submission owns this receipt.","The dispatch differs from the received specimen."].includes(refused.data?.error));
+      assert.deepEqual(await status(1),{state:"pending"});
+      assert.deepEqual(await status(0),{state:"received",accession:file.accession});
+    }
+    return;
+  }
   scenario = "hub operator positive control";
   success(await invoke(tokens[2], "overview", {}));
   for (const [index, packet] of packets.entries()) {
@@ -81,11 +119,12 @@ async function permissions() {
   assert.deepEqual(await status(), before);
 }
 
+const mode = process.argv[2];
 try {
-  assert.equal(process.argv[2], "permissions");
-  await permissions();
-  console.log("permissions PASS");
+  assert.ok(["permissions","receipt"].includes(mode));
+  await run(mode);
+  console.log(mode + " PASS");
 } catch {
-  console.error("permissions " + scenario + " FAIL");
+  console.error((mode === "receipt" ? "receipt" : "permissions") + " " + scenario + " FAIL");
   process.exitCode = 1;
 }

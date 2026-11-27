@@ -3,6 +3,10 @@ import { PatientField } from "./patient";
 import { useState } from "react";
 
 import { DirectoryField } from "./details";
+import { Registration } from "./registers";
+import { Button } from "@/components/ui/button";
+import { Pager } from "./settings-lists";
+import { Switch } from "@/components/ui/switch";
 import { Heading } from "./controls";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -200,16 +204,20 @@ export function Referral({ row, complete }) {
   );
 }
 
-export function ReceiveReferral({ complete }) {
-  const [packet, setPacket] = useState(null),
+export function ReceiveReferral({ complete, submission, receivingSite, canRegister }) {
+  const [packet, setPacket] = useState(submission?.packet || null),
     [person, selectPerson] = useState(null),
-    [site, selectSite] = useState(null),
+    [site, selectSite] = useState(receivingSite || null),
     [test, selectTest] = useState(null),
     [err, fail] = useState(""),
     [busy, wait] = useState(false);
+  const [registering, register] = useState(false);
+  const [confirmed, confirm] = useState(false);
   async function load(file) {
     try {
       setPacket(null);
+      selectPerson(null);
+      selectTest(null);
       setPacket(await readPacket(file, referralKind));
       fail("");
     } catch (e) {
@@ -219,8 +227,8 @@ export function ReceiveReferral({ complete }) {
   async function receive() {
     wait(true);
     try {
-      const r = await invoke("referral_receive", {
-        packet,
+      const r = await invoke(submission ? "referral_link_match" : "referral_receive", {
+        ...(submission ? {submission: submission.id, revision: submission.revision, confirmSender: confirmed} : {packet}),
         patientRef: person.ref,
         facility: site.value,
         test: test.value,
@@ -233,26 +241,28 @@ export function ReceiveReferral({ complete }) {
   }
   return (
     <>
-      <Heading
-        title="Receive referral file"
+      {!registering && <Heading
+        title={submission ? "Match pending referral" : "Receive referral file"}
         desc="Match the patient and test against your own CE register."
         items={[
           [
             "Create receiving order",
             receive,
-            busy || !packet || !person || !site || !test,
+            busy || registering || !packet || !person || !site || !test || (submission && !confirmed),
           ],
+          ...(canRegister && packet && site && !registering ? [["Register patient", () => register(true), busy]] : []),
         ]}
-      />
-      <div className="fields">
+      />}
+      {!submission && <div className="fields">
         <Label htmlFor="incoming">Dispatch file</Label>
         <Input
           id="incoming"
           type="file"
           accept=".json"
+          disabled={registering || busy}
           onChange={(e) => load(e.target.files[0])}
         />
-      </div>
+      </div>}
       {packet && (
         <>
           <p>
@@ -261,24 +271,43 @@ export function ReceiveReferral({ complete }) {
           <p>
             {packet.assay} · {packet.testCode} · {packet.accession}
           </p>
-          <div className="fields">
+          {registering ? <Registration fixedSite={site} cancel={() => register(false)} complete={(p) => {selectPerson(p); register(false);}} /> : <div className="fields">
             <PatientField selected={person} pick={selectPerson} />
-            <DirectoryField
+            {submission ? <label>Confirm sender {submission.owner} at {packet.source} for {site.label} <Switch checked={confirmed} onCheckedChange={confirm}/></label> : <DirectoryField
               kind="facility"
               label="Receiving facility"
               selection={site}
               set={selectSite}
-            />
+            />}
             <DirectoryField
               kind="test"
               label="Local test"
               selection={test}
               set={selectTest}
             />
-          </div>
+          </div>}
         </>
       )}
       {err && <p role="alert">{err}</p>}
     </>
   );
+}
+
+export function PendingReferrals({match}) {
+  const [site, setSite] = useState(null);
+  const [page, turn] = useState(0);
+  const [size, resize] = useState(10);
+  const result = useQuery(site ? "referral_link_pending" : null, {facility: site?.value, limit:size, offset:page*size});
+  return <>
+    <Heading title="Pending referrals"/>
+    <DirectoryField kind="facility" label="Receiving facility" selection={site} set={(s)=>{setSite(s); turn(0);}}/>
+    {result.error && <p role="alert">{result.error}</p>}
+    {result.data && <>
+      {!result.data.rows.length && <p>No pending referrals.</p>}
+      {result.data.rows.map((r)=><Button variant="ghost" key={r.id} onClick={()=>match(r,site)}>
+        {r.packet.source} · {r.packet.accession} · {r.packet.patient} · {r.packet.assay}
+      </Button>)}
+      <Pager page={page} size={size} turn={turn} resize={resize} total={result.data.count}/>
+    </>}
+  </>;
 }

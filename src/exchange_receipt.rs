@@ -31,10 +31,42 @@ pub fn reply(submit: bool, accession: Option<&Value>, packet: Option<&Value>) ->
     }
 }
 
+pub fn verify_inbound(
+    inbound: &Value,
+    dispatch: &Value,
+    submission: &str,
+) -> Result<(), &'static str> {
+    if !inbound["submission"].is_null() && inbound["submission"] != submission {
+        return Err("Another submission owns this receipt.");
+    }
+    if inbound["referral"] != dispatch["referral"]
+        || inbound["source"] != dispatch["source"]
+        || inbound["source_specimen"] != dispatch["source_specimen"]
+        || inbound["source_accession"] != dispatch["accession"]
+    {
+        return Err("The dispatch differs from the received specimen.");
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn file_receipt_must_match_and_cannot_be_reassigned() {
+        let packet =
+            json!({"accession":"from-a","source_specimen":"one","source":"A","referral":"r"});
+        let mut inbound = json!({"source_accession":"from-a","source_specimen":"one","source":"A","referral":"r"});
+        assert!(verify_inbound(&inbound, &packet, "submission-a").is_ok());
+        inbound["submission"] = json!("submission-a");
+        assert!(verify_inbound(&inbound, &packet, "submission-a").is_ok());
+        assert!(verify_inbound(&inbound, &packet, "submission-b").is_err());
+        let mut different = packet.clone();
+        different["source_specimen"] = json!("another");
+        assert!(verify_inbound(&inbound, &different, "submission-a").is_err());
+    }
 
     #[test]
     fn pending_submissions_belong_to_one_account_at_one_facility() {

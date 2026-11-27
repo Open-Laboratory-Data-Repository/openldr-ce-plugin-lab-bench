@@ -5,6 +5,7 @@ import { Input } from "@/components/ui/input";
 import { Sheet, SheetContent } from "@/components/ui/sheet";
 import { LoadingState } from "@/components/ui/spinner";
 import { Heading, SheetActions, SheetEmpty } from "./controls";
+import { Label } from "@/components/ui/label";
 import { Waiting } from "./registers";
 import { useQuery, invoke } from "./data";
 import { EntryEditor, SettingsList, listTitles, Pager } from "./settings-lists";
@@ -75,6 +76,33 @@ function FacilityPicker({ site, choose }) {
     </>
   );
 }
+function ReferralAccount({site, done}) {
+  const [account,setAccount]=useState("");
+  const [source,setSource]=useState("");
+  const [enabled,setEnabled]=useState(true);
+  const [busy,setBusy]=useState(false);
+  const [error,setError]=useState("");
+  async function save() {
+    setBusy(true);
+    try {
+      await invoke("referral_account_save",{account,source,facility:site.id,enabled});
+      done();
+    } catch (e) {
+      setError(e.message);
+      setBusy(false);
+    }
+  }
+  return <>
+    <Heading title="Bind referral account" desc={site.name} items={[["Save binding",save,busy || !account.trim() || !source.trim()]]}/>
+    <div className="fields">
+      <Label htmlFor="exchange-account">Hub account ID</Label><Input id="exchange-account" value={account} onChange={e=>setAccount(e.target.value)}/>
+      <Label htmlFor="exchange-source">Sending facility name on dispatch</Label><Input id="exchange-source" value={source} onChange={e=>setSource(e.target.value)}/>
+      <Label htmlFor="exchange-enabled">Allow referral exchange</Label><Switch id="exchange-enabled" checked={enabled} onCheckedChange={setEnabled}/>
+    </div>
+    {error && <p role="alert">{error}</p>}
+  </>;
+}
+
 export function LabSetup({ saved }) {
   const query = useQuery("setup_get", {});
   return query.data ? (
@@ -125,7 +153,7 @@ function Settings({ initial, saved }) {
       <Heading
         title="Settings"
         desc={dirty ? "Unsaved changes" : undefined}
-        items={[["Save settings", save, busy || !dirty]]}
+        items={[["Save settings", save, busy || !dirty],["Bind referral account",()=>open({kind:"account"}),!site || dirty]]}
       />
       <div className="settings-panel">
         <div className="setting-row">
@@ -173,7 +201,7 @@ function Settings({ initial, saved }) {
       >
         <SheetContent hideClose className="benchsheet">
           <SheetActions>
-            {editor?.kind === "facility" ? (
+            {editor?.kind === "account" ? <ReferralAccount site={site} done={()=>open(null)}/> : editor?.kind === "facility" ? (
               <FacilityPicker
                 site={site}
                 choose={(s) => {

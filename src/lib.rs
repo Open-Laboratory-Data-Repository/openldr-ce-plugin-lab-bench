@@ -90,6 +90,12 @@ mod plugin {
         if matches!(op, "referral_link_submit" | "referral_link_status") {
             return crate::referrals::exchange(op, &v, actor);
         }
+        match op {
+            "referral_account_save" => return crate::setup::referral_account(&v),
+            "referral_link_pending" => return crate::referrals::pending(&v),
+            "referral_link_match" => return crate::referrals::match_submission(&v, &who),
+            _ => {}
+        }
         if op == "overview" {
             let mut counts = json!({});
             for stage in [
@@ -610,6 +616,9 @@ mod plugin {
     endpoint!(statistics);
     endpoint!(referral_link_submit);
     endpoint!(referral_link_status);
+    endpoint!(referral_account_save);
+    endpoint!(referral_link_pending);
+    endpoint!(referral_link_match);
     endpoint!(referral_export);
     endpoint!(referral_receive);
     endpoint!(referral_edition);

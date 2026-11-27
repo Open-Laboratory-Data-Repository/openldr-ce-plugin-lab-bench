@@ -6,7 +6,7 @@ import {
   compactColumns,
 } from "./register-columns";
 import { RegisterToolbar } from "./register-toolbar";
-import { Referral, ReceiveReferral } from "./referral";
+import { Referral, ReceiveReferral, PendingReferrals } from "./referral";
 import { Statistics } from "./statistics";
 import { Eqa } from "./eqa";
 import { DepartmentTabs } from "./department-tabs";
@@ -344,7 +344,7 @@ function App() {
       ["Add quality program", "qualitySetup"],
       ["Enrol proficiency scheme", "enrol"],
     ],
-    referrals: operate && [["Receive referral file", "receiveReferral"]],
+    referrals: operate && [["Receive referral file", "receiveReferral"], ["Pending referrals", "pendingReferrals"]],
     reports: operate && [["Lab activity report", "statistics"]],
   }[view] || [];
   const actions = [
@@ -627,8 +627,9 @@ function App() {
               <Latest row={sheet.row} openLine={openLine} />
             )}
             {sheet?.mode === "catalog" && <CatalogEntry row={sheet.row} />}
+            {sheet?.mode === "pendingReferrals" && <PendingReferrals match={(submission, receivingSite)=>show("receiveReferral",{submission,receivingSite})}/>}
             {sheet?.mode === "receiveReferral" && (
-              <ReceiveReferral
+              <ReceiveReferral submission={sheet.submission} receivingSite={sheet.receivingSite} canRegister={registration.length > 0}
                 complete={(id) => afterCase("Referral received", id)}
               />
             )}

@@ -82,3 +82,27 @@ pub fn save(v: &Value, who: &Value) -> Answer {
 pub fn choice(key: &str, input: &Value) -> Answer {
     crate::settings_lists::resolve(&get()?["lists"][key], input)
 }
+
+pub fn referral_account(v: &Value) -> Answer {
+    let account = text(v, "account", 256)?;
+    let source = text(v, "source", 160)?;
+    let facility = text(v, "facility", 200)?;
+    let enabled = v["enabled"]
+        .as_bool()
+        .ok_or("Choose whether the binding is enabled.")?;
+    ce("facilities.get", json!({"id":facility}))?;
+    let found =
+        read(json!({"table":"referral_accounts","where":[eq("id",&json!(account))],"limit":1}))?;
+    let values = json!({"id":account,"source":source,"facility":facility,"enabled":enabled});
+    if let Some(binding) = found["rows"].get(0) {
+        if binding["source"] != source || binding["facility"] != facility {
+            return Err("This account is bound to another site. Use a separate account.".into());
+        }
+        write(vec![
+            json!({"op":"update","table":"referral_accounts","key":{"id":account},"expect":1,"set":{"enabled":enabled}}),
+        ])?;
+    } else {
+        write(vec![insert("referral_accounts", values)])?;
+    }
+    Ok(json!({"enabled":enabled}))
+}
