@@ -95,7 +95,8 @@ mod plugin {
             return crate::referrals::exchange(op, &v, actor, &who["displayName"]);
         }
         match op {
-            "referral_link_sync" => return crate::referral_sync::sync(&v, &who),
+            "referral_link_sync" => return crate::referral_sync::sync(&v, &who, None),
+            "referral_link_poll" => return crate::referral_sync::poll(&v, &who),
             "referral_route_get" => return crate::setup::referral_route(&v, &who, false),
             "referral_route_save" => return crate::setup::referral_route(&v, &who, true),
             "referral_account_save" => return crate::setup::referral_account(&v, &who),
@@ -625,6 +626,7 @@ mod plugin {
     endpoint!(referral_link_submit);
     endpoint!(referral_link_status);
     endpoint!(referral_link_sync);
+    endpoint!(referral_link_poll);
     endpoint!(referral_route_get);
     endpoint!(referral_route_save);
     endpoint!(referral_account_get);

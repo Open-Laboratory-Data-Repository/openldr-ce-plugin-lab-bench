@@ -96,7 +96,8 @@
       "referral_account_get",
       "referral_route_get",
       "referral_route_save",
-      "referral_link_sync"
+      "referral_link_sync",
+      "referral_link_poll"
     ],
     "wasi": true,
     "limits": {
@@ -1122,6 +1123,35 @@
           "id"
         ],
         "facilityColumn": "facility"
+      },
+      {
+        "name": "referral_poll_cursors",
+        "columns": [
+          {
+            "name": "id",
+            "type": "text",
+            "nullable": false
+          },
+          {
+            "name": "facility",
+            "type": "text",
+            "nullable": false
+          },
+          {
+            "name": "after_id",
+            "type": "text",
+            "nullable": false
+          },
+          {
+            "name": "revision",
+            "type": "integer",
+            "nullable": false
+          }
+        ],
+        "primaryKey": [
+          "id"
+        ],
+        "facilityColumn": "facility"
       }
     ],
     "permissions": [
@@ -1149,6 +1179,11 @@
         "key": "bench.referral_exchange",
         "label": "Exchange referrals",
         "description": "Submit referrals and check their status for the configured sending account."
+      },
+      {
+        "key": "bench.referral_poll",
+        "label": "Poll referral status",
+        "description": "Check pending referrals for an approved route within the assigned facility."
       }
     ],
     "actionPermissions": {
@@ -1349,6 +1384,9 @@
       ],
       "referral_link_sync": [
         "bench.operate"
+      ],
+      "referral_link_poll": [
+        "bench.referral_poll"
       ]
     },
     "ui": {
@@ -1362,7 +1400,8 @@
       "requiredCapabilities": [
         "bench.operate",
         "bench.intake",
-        "bench.referral_exchange"
+        "bench.referral_exchange",
+        "bench.referral_poll"
       ]
     }
   }

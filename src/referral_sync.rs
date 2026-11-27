@@ -82,7 +82,7 @@ fn persist_link(specimen: &Value, link: &Value, who: &Value, action: &str) -> An
     Ok(saved)
 }
 
-pub fn sync(input: &Value, who: &Value) -> Answer {
+pub fn sync(input: &Value, who: &Value, expected_route: Option<&Value>) -> Answer {
     let mut specimen = row("specimens", &input["id"])?;
     if specimen["stage"] == "referral_returned" {
         return Ok(json!({"state":"returned"}));
@@ -102,6 +102,9 @@ pub fn sync(input: &Value, who: &Value) -> Answer {
     )?;
     if route.is_null() {
         return Err("Configure a referral route for this facility and destination.".into());
+    }
+    if expected_route.is_some_and(|expected| expected != &route) {
+        return Err("The referral route changed. Retry the check.".into());
     }
     let hub = Hub::checked(&route)?;
     let mut link = specimen["referral"]["exchange"].clone();
@@ -176,4 +179,80 @@ pub fn sync(input: &Value, who: &Value) -> Answer {
         }
         _ => Err("The hub returned an unknown referral state.".into()),
     }
+}
+
+/// Claim the next position before contacting the hub. A worker timeout then leaves
+/// the next specimen eligible, and a wrapped scan retries the timed-out specimen.
+pub fn poll(input: &Value, who: &Value) -> Answer {
+    if input["limit"].as_u64() != Some(1) {
+        return Err("Check one referral per poll.".into());
+    }
+    let id = text(input, "route", 64)?;
+    let route = row("referral_routes", &json!(id))?;
+    Hub::checked(&route)?;
+    let cursor =
+        read(json!({"table":"referral_poll_cursors","where":[eq("id",&route["id"])],"limit":1}))?
+            ["rows"]
+            .get(0)
+            .cloned();
+    let mut filters = vec![
+        eq("facility", &route["facility"]),
+        json!({"column":"stage","op":"in","values":["referred","referral_testing"]}),
+    ];
+    let page = |filters: &[Value]| {
+        read(json!({
+            "table":"specimens","columns":["id","referral"],"where":filters,
+            "orderBy":[{"column":"id","direction":"asc"}],"limit":25
+        }))
+    };
+    let after_id = cursor
+        .as_ref()
+        .and_then(|last| last["after_id"].as_str())
+        .unwrap_or("");
+    let batch = if after_id.is_empty() {
+        page(&filters)?
+    } else {
+        filters.push(json!({"column":"id","op":"gt","value":after_id}));
+        let batch = page(&filters)?;
+        if batch["rows"].as_array().is_some_and(Vec::is_empty) {
+            filters.pop();
+            page(&filters)?
+        } else {
+            batch
+        }
+    };
+    let rows = batch["rows"]
+        .as_array()
+        .ok_or("Could not read pending referrals.")?;
+    let next = rows
+        .iter()
+        .find(|r| r["referral"]["facility_code"] == route["destination"]);
+    let after = next
+        .or(rows.last())
+        .map(|r| r["id"].clone())
+        .unwrap_or(json!(""));
+    let mut counts = json!({"checked":0,"returned":0,"pending":0,"attention":0});
+    if cursor.as_ref().map(|r| &r["after_id"]) == Some(&after) && next.is_none() {
+        return Ok(counts);
+    }
+    let step = if let Some(last) = cursor {
+        json!({"op":"update","table":"referral_poll_cursors","key":{"id":id},"where":[eq("revision",&last["revision"])],"expect":1,"set":{"after_id":after,"revision":last["revision"].as_i64().ok_or("Invalid poll revision.")?+1}})
+    } else {
+        insert(
+            "referral_poll_cursors",
+            json!({"id":id,"facility":route["facility"],"after_id":after,"revision":1}),
+        )
+    };
+    write(vec![step])?;
+    if let Some(specimen) = next {
+        counts["checked"] = json!(1);
+        let result = sync(&json!({"id":specimen["id"]}), who, Some(&route))?;
+        let counter = match result["state"].as_str() {
+            Some("returned") => "returned",
+            Some("received" | "pending") => "pending",
+            _ => "attention",
+        };
+        counts[counter] = json!(1);
+    }
+    Ok(counts)
 }
