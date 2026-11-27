@@ -6,6 +6,7 @@ import { DirectoryField } from "./details";
 import { Registration } from "./registers";
 import { Button } from "@/components/ui/button";
 import { Pager } from "./settings-lists";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Switch } from "@/components/ui/switch";
 import { Heading } from "./controls";
 import { Input } from "@/components/ui/input";
@@ -273,7 +274,7 @@ export function ReceiveReferral({ complete, submission, receivingSite, canRegist
           </p>
           {registering ? <Registration fixedSite={site} cancel={() => register(false)} complete={(p) => {selectPerson(p); register(false);}} /> : <div className="fields">
             <PatientField selected={person} pick={selectPerson} />
-            {submission ? <label>Confirm sender {submission.owner_name || "Account name unavailable"} ({submission.owner}) at {packet.source} for {site.label} <Switch checked={confirmed} onCheckedChange={confirm}/></label> : <DirectoryField
+            {!submission && <DirectoryField
               kind="facility"
               label="Receiving facility"
               selection={site}
@@ -285,6 +286,13 @@ export function ReceiveReferral({ complete, submission, receivingSite, canRegist
               selection={test}
               set={selectTest}
             />
+            {submission && <>
+              <Label htmlFor="referral-confirm">Confirm sender</Label>
+              <Switch id="referral-confirm" aria-describedby="referral-sender" checked={confirmed} onCheckedChange={confirm}/>
+              <p id="referral-sender" className="col-span-full break-words">
+                {submission.owner_name || "Account name unavailable"} ({submission.owner}) · {packet.source} to {site.label}
+              </p>
+            </>}
           </div>}
         </>
       )}
@@ -306,9 +314,21 @@ export function PendingReferrals({match}) {
     {result.error && <p role="alert">{result.error}</p>}
     {result.data && <>
       {!result.data.rows.length && <p>No pending referrals.</p>}
-      {result.data.rows.map((r)=><Button variant="ghost" key={r.id} onClick={()=>match(r,site)}>
-        {r.packet.source} · {r.packet.accession} · {r.packet.patient} · {r.packet.assay}
-      </Button>)}
+      {result.data.rows.length > 0 && <Table className="w-full table-fixed">
+        <TableHeader><TableRow><TableHead>Referral</TableHead><TableHead>Submission</TableHead></TableRow></TableHeader>
+        <TableBody>{result.data.rows.map((r) => <TableRow key={r.id}>
+          <TableCell className="whitespace-normal break-words">
+            <Button variant="link" className="h-auto max-w-full whitespace-normal p-0 text-left" onClick={() => match(r,site)}>
+              {r.packet.accession} · {r.packet.referral.slice(-8)}
+            </Button>
+            <div>{r.packet.patient}</div><div>{r.packet.assay}</div>
+          </TableCell>
+          <TableCell className="whitespace-normal break-words">
+            <div>{r.packet.source}</div>
+            <time dateTime={r.created_at}>{new Date(r.created_at).toLocaleString()}</time>
+          </TableCell>
+        </TableRow>)}</TableBody>
+      </Table>}
       <Pager page={page} size={size} turn={turn} resize={resize} total={result.data.count}/>
     </>}
   </>;
