@@ -64,3 +64,21 @@ Pour associer un patient, ouvrez le sélecteur Patient. Si vous avez accès à l
 1. Dans Laboratoire, ouvrez Rapports. Recherchez le numéro de demande et sélectionnez l’édition à consulter.
 2. Choisissez **Open edition … in CE Reports**. Vérifiez le numéro d’édition, la date d’émission et les résultats. **Version antérieure** indique que CE possède une version plus récente.
 3. Choisissez **Retour au compte rendu du laboratoire** pour retrouver cette édition. Si elle est indisponible dans CE, la copie émise reste consultable dans le volet du laboratoire.
+
+## Vérifier les envois toutes les cinq minutes
+
+Au laboratoire destinataire, associez un compte d’échange dédié au site expéditeur. Sur le site expéditeur, vérifiez l’empreinte du certificat avec le destinataire avant de lui faire confiance. Créez un connecteur HTTPS avec le compte et la clé du destinataire. Autorisez Lab Bench à utiliser ce connecteur et activez son accès réseau. Dans les paramètres du laboratoire, sélectionnez le site exécutant, ouvrez **Referral route**, saisissez le code destinataire, sélectionnez le connecteur et enregistrez. Rouvrez la fiche pour copier les identifiants de la route et du connecteur.
+
+Sur le site expéditeur, créez un compte limité au site exécutant avec la permission **Poll referral status**. Dans les paramètres réseau, activez **Let workflows call this OpenLDR** et copiez l’origine locale affichée. Importez `config/referral-poll-workflow.json` dans les workflows, une fois par route. Le workflow est initialement désactivé. Ouvrez **Check referral**. Remplacez LOCAL_ORIGIN dans l’URL, puis ROUTE_ID et CONNECTOR_ID dans le corps de la requête. Dans les en-têtes, saisissez le JSON suivant en remplaçant LOCAL_KEY par la clé du compte local. Enregistrez puis activez la planification.
+
+```json
+{"Content-Type":"application/json","Authorization":"Bearer LOCAL_KEY"}
+```
+
+Exécutez le workflow et consultez son historique. Chaque exécution vérifie au plus un envoi. Le destinataire associe l’envoi au patient et à l’analyse. Le rapport signé revient pour vérification locale. En cas de panne, utilisez **Check now** ou **Export dispatch file**. Lors du renouvellement des clés, modifiez celle du destinataire dans le connecteur et celle du compte local dans les en-têtes du workflow.
+
+Pour émettre le rapport, le réviseur du laboratoire destinataire doit avoir accès à Lab Bench, la permission de valider les résultats, une portée couvrant tous les sites et la permission patients.find ou patients.view.
+
+Lorsqu’un agent envoie un prélèvement avec une route enregistrée, Lab Bench prépare le fichier immédiatement. La prochaine vérification planifiée de ce prélèvement l’envoie. Pour un envoi antérieur à la configuration de la route ou à cette fonctionnalité, choisissez **Check now** une fois. La fiche affiche l’heure du dernier échec. Une vérification réussie efface cet avis. CE chiffre les en-têtes à l’enregistrement. Exportez un modèle avec le champ des en-têtes vide. Ne distribuez jamais de clé active avec un workflow exporté.
+
+Les exports et les nouvelles tentatives utilisent le fichier préparé. Les corrections ultérieures du dossier patient ne le modifient pas. Si la préparation échoue lors de l’envoi, un agent ayant accès au patient peut choisir **Check now** pour la relancer.

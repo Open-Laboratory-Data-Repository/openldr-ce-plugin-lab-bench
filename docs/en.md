@@ -76,3 +76,21 @@ When linking a patient, choose Patient to open the picker. With browse access, s
 1. In Laboratory, open Reports. Find the accession and select the edition you want to read.
 2. Choose **Open edition … in CE Reports**. Check the edition number, issue time and reported values. **Earlier version** means CE holds a later version of the report.
 3. Choose **Back to lab report** to return to that edition. If CE says the edition is unavailable, you can still read the laboratory’s issued copy in the sheet.
+
+## Check a referral route every five minutes
+
+On the receiving hub, bind a dedicated exchange account to the sending site. At the sending site, trust the hub certificate after checking its fingerprint with the hub administrator. Create an HTTPS connector using the hub account and access key. Approve the connector for Lab Bench and enable plugin network access. In Laboratory settings, choose the performing facility, open **Referral route**, enter the destination code, select the connector and save. Reopen the route to copy the workflow route and connector IDs.
+
+Create a separate account on the sending site. Restrict it to the performing facility and grant **Poll referral status**. In network settings enable **Let workflows call this OpenLDR** and copy the local origin shown there. Import `config/referral-poll-workflow.json` in Workflows, once per route. It imports disabled. Open **Check referral**, replace LOCAL_ORIGIN in the URL and replace ROUTE_ID and CONNECTOR_ID in the request body. In the headers field enter the following JSON, replacing LOCAL_KEY with the local polling account's access key. Save before enabling the schedule.
+
+```json
+{"Content-Type":"application/json","Authorization":"Bearer LOCAL_KEY"}
+```
+
+Run the workflow and check its history. Each run checks at most one referral. The cursor advances before the network call so another specimen can proceed after a failure. A hub operator must match the submission to the local patient and test. A signed hub report comes back for local verification. During an outage, use **Check now** or **Export dispatch file**. When rotating keys, update the hub key in the connector and the polling key in the workflow headers.
+
+The hub reviewer needs permission to review bench results, access to Lab Bench, unrestricted facility scope and either patients.find or patients.view to issue the report.
+
+When staff dispatch a specimen with a saved route, Lab Bench prepares the packet immediately. The next scheduled check for that specimen sends it. For a dispatch created before route setup or before this feature, choose **Check now** once. A failed check shows its time on the referral sheet. A successful check clears the notice. CE seals the workflow headers when you save. Export a template with the headers field empty. Never distribute a live key with an exported workflow.
+
+File exports and retries use the packet as prepared. Later edits to patient details do not change it. If preparation fails at dispatch, a staff member with patient access can choose **Check now** to prepare it.

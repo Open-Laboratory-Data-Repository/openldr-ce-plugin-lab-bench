@@ -2,12 +2,18 @@
 mod delivery;
 #[cfg(target_arch = "wasm32")]
 mod eqa;
+#[cfg(any(test, target_arch = "wasm32"))]
+mod exchange_receipt;
 #[cfg(target_arch = "wasm32")]
 mod laboratory;
 #[cfg(any(test, target_arch = "wasm32"))]
 mod qc_rules;
 #[cfg(target_arch = "wasm32")]
 mod quality;
+#[cfg(any(test, target_arch = "wasm32"))]
+mod referral_route;
+#[cfg(target_arch = "wasm32")]
+mod referral_sync;
 #[cfg(target_arch = "wasm32")]
 mod referrals;
 #[cfg(target_arch = "wasm32")]
@@ -85,6 +91,20 @@ mod plugin {
         let ce = |op: &str, q: Value| ce_read(op, q).map_err(|e| e.to_string());
         let limit = v["limit"].as_u64().unwrap_or(25).clamp(1, 100);
         let offset = v["offset"].as_u64().unwrap_or(0);
+        if matches!(op, "referral_link_submit" | "referral_link_status") {
+            return crate::referrals::exchange(op, &v, actor, &who["displayName"]);
+        }
+        match op {
+            "referral_link_sync" => return crate::referral_sync::sync(&v, &who, None),
+            "referral_link_poll" => return crate::referral_sync::poll(&v, &who),
+            "referral_route_get" => return crate::setup::referral_route(&v, &who, false),
+            "referral_route_save" => return crate::setup::referral_route(&v, &who, true),
+            "referral_account_save" => return crate::setup::referral_account(&v, &who),
+            "referral_account_get" => return crate::setup::get_referral_account(&v, &who),
+            "referral_link_pending" => return crate::referrals::pending(&v),
+            "referral_link_match" => return crate::referrals::match_submission(&v, &who),
+            _ => {}
+        }
         if op == "overview" {
             let mut counts = json!({});
             for stage in [
@@ -603,6 +623,16 @@ mod plugin {
         };
     }
     endpoint!(statistics);
+    endpoint!(referral_link_submit);
+    endpoint!(referral_link_status);
+    endpoint!(referral_link_sync);
+    endpoint!(referral_link_poll);
+    endpoint!(referral_route_get);
+    endpoint!(referral_route_save);
+    endpoint!(referral_account_get);
+    endpoint!(referral_account_save);
+    endpoint!(referral_link_pending);
+    endpoint!(referral_link_match);
     endpoint!(referral_export);
     endpoint!(referral_receive);
     endpoint!(referral_edition);

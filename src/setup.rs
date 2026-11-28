@@ -82,3 +82,96 @@ pub fn save(v: &Value, who: &Value) -> Answer {
 pub fn choice(key: &str, input: &Value) -> Answer {
     crate::settings_lists::resolve(&get()?["lists"][key], input)
 }
+
+pub fn get_referral_account(v: &Value, who: &Value) -> Answer {
+    if who["facilities"] != "*" {
+        return Err("Lab-wide settings require an unrestricted administrator.".into());
+    }
+    let account = text(v, "account", 256)?;
+    let found =
+        read(json!({"table":"referral_accounts","where":[eq("id",&json!(account))],"limit":1}))?;
+    Ok(found["rows"].get(0).cloned().unwrap_or(Value::Null))
+}
+
+pub fn referral_account(v: &Value, who: &Value) -> Answer {
+    let old = get_referral_account(v, who)?;
+    let account = text(v, "account", 256)?;
+    let source = text(v, "source", 160)?;
+    let facility = text(v, "facility", 200)?;
+    let enabled = v["enabled"]
+        .as_bool()
+        .ok_or("Choose whether the binding is enabled.")?;
+    ce("facilities.get", json!({"id":facility}))?;
+    let revision = old["revision"].as_i64().unwrap_or(0);
+    if !old.is_null() && (old["facility"] != facility || old["source"] != source) {
+        return Err("This account is bound to another site. Use a separate account.".into());
+    }
+    if (!old.is_null() || !v["revision"].is_null()) && v["revision"] != revision {
+        return Err("Binding changed. Reopen the binding.".into());
+    }
+    if enabled {
+        let active = read(
+            json!({"table":"referral_accounts","where":[eq("facility",&json!(facility)),eq("source",&json!(source)),eq("enabled",&json!(true))],"columns":["id"],"limit":2}),
+        )?;
+        if active["rows"]
+            .as_array()
+            .is_some_and(|rs| rs.iter().any(|r| r["id"] != account))
+        {
+            return Err(
+                "This source already has an enabled account at the receiving facility.".into(),
+            );
+        }
+    }
+    let mut changes = json!({"enabled":enabled,"active_source":enabled.then_some(source),"author":who["displayName"],"actor_id":who["userId"],"revision":revision+1});
+    let step = if old.is_null() {
+        changes["id"] = json!(account);
+        changes["source"] = json!(source);
+        changes["facility"] = json!(facility);
+        insert("referral_accounts", changes)
+    } else {
+        let previous = if old["revision"].is_null() {
+            json!({"column":"revision","op":"is_null","value":true})
+        } else {
+            eq("revision", &old["revision"])
+        };
+        json!({"op":"update","table":"referral_accounts","key":{"id":account},"where":[previous],"expect":1,"set":changes})
+    };
+    write(vec![step])?;
+    Ok(json!({"enabled":enabled,"revision":revision+1}))
+}
+
+pub fn referral_route(v: &Value, who: &Value, save: bool) -> Answer {
+    let facility = text(v, "facility", 200)?;
+    let destination = text(v, "destination", 120)?;
+    let id = hash(json!([facility, destination]));
+    let old = read(json!({"table":"referral_routes","where":[eq("id",&json!(id))],"limit":1}))?
+        ["rows"]
+        .get(0)
+        .cloned()
+        .unwrap_or(Value::Null);
+    if !save {
+        return Ok(old);
+    }
+    if who["facilities"] != "*" {
+        return Err("Lab-wide settings require an unrestricted administrator.".into());
+    }
+    ce("facilities.get", json!({"id":facility}))?;
+    let connector = text(v, "connector", 256)?;
+    let origin = crate::referral_sync::connector_origin(connector)?;
+    let revision = old["revision"].as_i64().unwrap_or(0);
+    if v["revision"] != revision {
+        return Err("Route changed. Reopen the route.".into());
+    }
+    let mut changes =
+        json!({"connector":connector,"origin":origin,"revision":revision+1,"author":who["userId"]});
+    let step = if old.is_null() {
+        changes["id"] = json!(id);
+        changes["facility"] = json!(facility);
+        changes["destination"] = json!(destination);
+        insert("referral_routes", changes)
+    } else {
+        json!({"op":"update","table":"referral_routes","key":{"id":id},"where":[eq("revision",&json!(revision))],"expect":1,"set":changes})
+    };
+    write(vec![step])?;
+    Ok(json!({"revision":revision+1}))
+}

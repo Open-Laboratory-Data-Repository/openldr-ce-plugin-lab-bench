@@ -1,0 +1,89 @@
+{
+  "name": "Poll referral releases",
+  "enabled": false,
+  "definition": {
+    "nodes": [
+      {
+        "id": "tick",
+        "type": "trigger",
+        "position": {
+          "x": 0,
+          "y": 0
+        },
+        "data": {
+          "label": "Every five minutes",
+          "templateId": "schedule-trigger",
+          "triggerType": "schedule",
+          "cron": "*/5 * * * *",
+          "tz": "UTC"
+        }
+      },
+      {
+        "id": "poll",
+        "type": "action",
+        "position": {
+          "x": 270,
+          "y": 0
+        },
+        "data": {
+          "label": "Check referral",
+          "action": "http-request",
+          "templateId": "http-request",
+          "config": {
+            "method": "POST",
+            "url": "LOCAL_ORIGIN/api/plugins/lab-bench/broker",
+            "headers": "",
+            "body": "{\"op\": {\"kind\": \"invoke\", \"entrypoint\": \"referral_link_poll\", \"input\": {\"route\": \"ROUTE_ID\", \"limit\": 1}, \"connectorId\": \"CONNECTOR_ID\"}}"
+          }
+        }
+      },
+      {
+        "id": "ok",
+        "type": "condition",
+        "position": {
+          "x": 540,
+          "y": 0
+        },
+        "data": {
+          "label": "Poll succeeded",
+          "templateId": "if",
+          "condition": "$json.status >= 200 && $json.status < 300 && $json.data.ok === true && $json.data.data && Number.isInteger($json.data.data.checked) && $json.data.data.attention === 0"
+        }
+      },
+      {
+        "id": "fail",
+        "type": "action",
+        "position": {
+          "x": 810,
+          "y": 130
+        },
+        "data": {
+          "label": "Record failure",
+          "templateId": "stop-error",
+          "action": "stop-error",
+          "config": {
+            "errorMessage": "Referral poll failed. Check the route, permissions and network settings."
+          }
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "tick-poll",
+        "source": "tick",
+        "target": "poll"
+      },
+      {
+        "id": "poll-ok",
+        "source": "poll",
+        "target": "ok"
+      },
+      {
+        "id": "failed",
+        "source": "ok",
+        "target": "fail",
+        "sourceHandle": "false"
+      }
+    ]
+  }
+}

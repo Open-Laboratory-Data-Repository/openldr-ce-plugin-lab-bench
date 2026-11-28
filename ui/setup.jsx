@@ -1,10 +1,12 @@
-import { useState } from "react";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { useEffect, useState } from "react";
 import { Switch } from "@/components/ui/switch";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Sheet, SheetContent } from "@/components/ui/sheet";
 import { LoadingState } from "@/components/ui/spinner";
 import { Heading, SheetActions, SheetEmpty } from "./controls";
+import { Label } from "@/components/ui/label";
 import { Waiting } from "./registers";
 import { useQuery, invoke } from "./data";
 import { EntryEditor, SettingsList, listTitles, Pager } from "./settings-lists";
@@ -75,6 +77,86 @@ function FacilityPicker({ site, choose }) {
     </>
   );
 }
+function ReferralRoute({site, done}) {
+  const [destination, setDestination] = useState("");
+  const [connector, setConnector] = useState(null);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [choices, setChoices] = useState([]);
+  useEffect(() => {
+    let live = true;
+    window.openldr.ready.then(() => window.openldr.connectors.list()).then(rows => {
+      if (live) setChoices(rows.filter(row => row.enabled && row.kind === "sink" && row.allowedHost));
+    }).catch(e => { if (live) setError(e.message); });
+    return () => { live = false; };
+  }, []);
+  const lookup = useQuery(destination.trim() ? "referral_route_get" : null, {
+    facility:site.id, destination:destination.trim(),
+  });
+  const route = lookup.data;
+  const selected = connector ?? route?.connector ?? "";
+  async function save() {
+    setBusy(true);
+    try {
+      await invoke("referral_route_save",{
+        facility:site.id, destination, connector:selected, revision:route?.revision ?? 0,
+      }, {connectorId:selected});
+      done();
+    } catch(e) {
+      setError(e.message);
+      setBusy(false);
+    }
+  }
+  return <>
+    <Heading title="Referral route" desc={site.name} items={[["Save route",save,busy || route === undefined || !choices.some(c => c.id === selected)]]}/>
+    <div className="fields">
+      <Label htmlFor="hub-code">Destination code</Label>
+      <Input id="hub-code" value={destination} onChange={e=>{setDestination(e.target.value);setConnector(null);}}/>
+      <Label htmlFor="hub-connector">Approved connector</Label>
+      <Select value={selected} onValueChange={setConnector}>
+        <SelectTrigger id="hub-connector"><SelectValue placeholder="Choose a connector" /></SelectTrigger>
+        <SelectContent>{choices.map(c => <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>)}</SelectContent>
+      </Select>
+      {route?.origin && <><Label htmlFor="hub-origin">Saved hub address</Label>
+        <output id="hub-origin">{route.origin}</output>
+        <Label htmlFor="poll-route">Workflow route ID</Label><output id="poll-route" className="break-all">{route.id}</output>
+        <Label htmlFor="poll-connector">Workflow connector ID</Label><output id="poll-connector" className="break-all">{route.connector}</output></>}
+    </div>
+    {(error || lookup.error) && <p role="alert">{error || lookup.error}</p>}
+  </>;
+}
+
+function ReferralAccount({site, done}) {
+  const [account,setAccount]=useState("");
+  const [source,setSource]=useState("");
+  const [enabled,setEnabled]=useState(true);
+  const [busy,setBusy]=useState(false);
+  const [error,setError]=useState("");
+  const lookup = useQuery(account.trim() ? "referral_account_get" : null, {account:account.trim()});
+  const binding = lookup.data;
+  async function save() {
+    setBusy(true);
+    try {
+      await invoke("referral_account_save",{account,source:binding?.source || source,facility:site.id,enabled,revision:binding?.revision ?? 0});
+      done();
+    } catch (e) {
+      setError(e.message);
+      setBusy(false);
+    }
+  }
+  return <>
+    <Heading title="Bind referral account" desc={site.name} items={[["Save binding",save,busy || binding === undefined || (binding ? binding.facility !== site.id : !source.trim())]]}/>
+    <div className="fields">
+      <Label htmlFor="exchange-account">Hub account ID</Label><Input id="exchange-account" value={account} onChange={e=>setAccount(e.target.value)}/>
+      <Label htmlFor="exchange-source">Sending facility</Label><Input id="exchange-source" disabled={!!binding} value={binding?.source || source} onChange={e=>setSource(e.target.value)}/>
+      <span>Enabled</span><Switch aria-label="Enable referral exchange" checked={enabled} onCheckedChange={setEnabled}/>
+    </div>
+    <p>Use the facility name printed on the dispatch. Copy the account ID from the hub user directory as described in the guide.</p>
+    {binding && <p>Currently {binding.enabled ? "enabled" : "disabled"}. Revision {binding.revision}.</p>}
+    {(error || lookup.error) && <p role="alert">{error || lookup.error}</p>}
+  </>;
+}
+
 export function LabSetup({ saved }) {
   const query = useQuery("setup_get", {});
   return query.data ? (
@@ -125,7 +207,7 @@ function Settings({ initial, saved }) {
       <Heading
         title="Settings"
         desc={dirty ? "Unsaved changes" : undefined}
-        items={[["Save settings", save, busy || !dirty]]}
+        items={[["Save settings", save, busy || !dirty],["Bind referral account",()=>open({kind:"account"}),!site || dirty],["Referral route",()=>open({kind:"route"}),!site || dirty]]}
       />
       <div className="settings-panel">
         <div className="setting-row">
@@ -173,7 +255,7 @@ function Settings({ initial, saved }) {
       >
         <SheetContent hideClose className="benchsheet">
           <SheetActions>
-            {editor?.kind === "facility" ? (
+            {editor?.kind === "route" ? <ReferralRoute site={site} done={()=>open(null)}/> : editor?.kind === "account" ? <ReferralAccount site={site} done={()=>open(null)}/> : editor?.kind === "facility" ? (
               <FacilityPicker
                 site={site}
                 choose={(s) => {

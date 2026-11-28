@@ -5,7 +5,7 @@
   "description": "Patient registration, requisitions, reception, testing and laboratory reports.",
   "license": "Apache-2.0",
   "compatibility": {
-    "ceVersion": ">=0.1.13"
+    "ceVersion": ">=0.1.14"
   },
   "capabilities": [
     {
@@ -24,6 +24,13 @@
         "DiagnosticReport",
         "Provenance"
       ]
+    },
+    {
+      "kind": "host:connectors"
+    },
+    {
+      "kind": "net-egress",
+      "allowedHosts": []
     }
   ],
   "payload": {
@@ -80,7 +87,17 @@
       "referral_export",
       "referral_receive",
       "referral_edition",
-      "referral_apply"
+      "referral_apply",
+      "referral_link_submit",
+      "referral_link_status",
+      "referral_account_save",
+      "referral_link_pending",
+      "referral_link_match",
+      "referral_account_get",
+      "referral_route_get",
+      "referral_route_save",
+      "referral_link_sync",
+      "referral_link_poll"
     ],
     "wasi": true,
     "limits": {
@@ -954,6 +971,187 @@
           }
         ],
         "facilityColumn": "facility"
+      },
+      {
+        "name": "referral_accounts",
+        "columns": [
+          {
+            "name": "id",
+            "type": "text",
+            "nullable": false
+          },
+          {
+            "name": "facility",
+            "type": "text",
+            "nullable": false
+          },
+          {
+            "name": "source",
+            "type": "text",
+            "nullable": false
+          },
+          {
+            "name": "enabled",
+            "type": "boolean",
+            "nullable": false
+          },
+          {
+            "name": "revision",
+            "type": "integer",
+            "nullable": true
+          },
+          {
+            "name": "active_source",
+            "type": "text",
+            "nullable": true
+          },
+          {
+            "name": "author",
+            "type": "text",
+            "nullable": true
+          },
+          {
+            "name": "actor_id",
+            "type": "text",
+            "nullable": true
+          }
+        ],
+        "primaryKey": [
+          "id"
+        ],
+        "facilityColumn": "facility",
+        "indexes": [
+          {
+            "columns": [
+              "facility",
+              "active_source"
+            ],
+            "unique": true
+          }
+        ]
+      },
+      {
+        "name": "referral_submissions",
+        "columns": [
+          {
+            "name": "id",
+            "type": "text",
+            "nullable": false
+          },
+          {
+            "name": "facility",
+            "type": "text",
+            "nullable": false
+          },
+          {
+            "name": "owner",
+            "type": "text",
+            "nullable": false
+          },
+          {
+            "name": "packet",
+            "type": "jsonb",
+            "nullable": false
+          },
+          {
+            "name": "specimen",
+            "type": "text",
+            "nullable": true
+          },
+          {
+            "name": "revision",
+            "type": "integer",
+            "nullable": false
+          },
+          {
+            "name": "pending",
+            "type": "boolean",
+            "nullable": false,
+            "default": true
+          },
+          {
+            "name": "owner_name",
+            "type": "text",
+            "nullable": true
+          }
+        ],
+        "primaryKey": [
+          "id"
+        ],
+        "facilityColumn": "facility"
+      },
+      {
+        "name": "referral_routes",
+        "columns": [
+          {
+            "name": "id",
+            "type": "text",
+            "nullable": false
+          },
+          {
+            "name": "facility",
+            "type": "text",
+            "nullable": false
+          },
+          {
+            "name": "destination",
+            "type": "text",
+            "nullable": false
+          },
+          {
+            "name": "connector",
+            "type": "text",
+            "nullable": false
+          },
+          {
+            "name": "origin",
+            "type": "text",
+            "nullable": false
+          },
+          {
+            "name": "author",
+            "type": "text",
+            "nullable": false
+          },
+          {
+            "name": "revision",
+            "type": "integer",
+            "nullable": false
+          }
+        ],
+        "primaryKey": [
+          "id"
+        ],
+        "facilityColumn": "facility"
+      },
+      {
+        "name": "referral_poll_cursors",
+        "columns": [
+          {
+            "name": "id",
+            "type": "text",
+            "nullable": false
+          },
+          {
+            "name": "facility",
+            "type": "text",
+            "nullable": false
+          },
+          {
+            "name": "after_id",
+            "type": "text",
+            "nullable": false
+          },
+          {
+            "name": "revision",
+            "type": "integer",
+            "nullable": false
+          }
+        ],
+        "primaryKey": [
+          "id"
+        ],
+        "facilityColumn": "facility"
       }
     ],
     "permissions": [
@@ -976,6 +1174,16 @@
         "key": "bench.configure",
         "label": "Configure laboratory",
         "description": "Set the performing facility and reception lists."
+      },
+      {
+        "key": "bench.referral_exchange",
+        "label": "Exchange referrals",
+        "description": "Submit referrals and check their status for the configured sending account."
+      },
+      {
+        "key": "bench.referral_poll",
+        "label": "Poll referral status",
+        "description": "Check pending referrals for an approved route within the assigned facility."
       }
     ],
     "actionPermissions": {
@@ -1148,6 +1356,37 @@
       ],
       "referral_apply": [
         "bench.operate"
+      ],
+      "referral_link_submit": [
+        "bench.referral_exchange"
+      ],
+      "referral_link_status": [
+        "bench.referral_exchange"
+      ],
+      "referral_account_save": [
+        "bench.configure"
+      ],
+      "referral_link_pending": [
+        "bench.operate"
+      ],
+      "referral_link_match": [
+        "bench.operate"
+      ],
+      "referral_account_get": [
+        "bench.configure"
+      ],
+      "referral_route_get": [
+        "bench.operate",
+        "bench.configure"
+      ],
+      "referral_route_save": [
+        "bench.configure"
+      ],
+      "referral_link_sync": [
+        "bench.operate"
+      ],
+      "referral_link_poll": [
+        "bench.referral_poll"
       ]
     },
     "ui": {
@@ -1160,7 +1399,9 @@
       "uiSdkVersion": "1",
       "requiredCapabilities": [
         "bench.operate",
-        "bench.intake"
+        "bench.intake",
+        "bench.referral_exchange",
+        "bench.referral_poll"
       ]
     }
   }
