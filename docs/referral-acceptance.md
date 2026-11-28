@@ -50,4 +50,6 @@ all PASS
 
 On CE commit `8ba2d22d6`, `(cd spoke && node schedule-watch.cjs)` enabled a fresh five-minute workflow. With Studio closed and no restart after saving, the 15:05 UTC run appeared in history with trigger source `schedule` and status `completed`. The check passed again at 15:40 UTC on CE commit `720b5874a`, which stores the due time and queued event in one PostgreSQL transaction. Studio stayed closed and the spoke remained running throughout the check. The fixture disabled the schedule and restored the network setting afterward.
 
+On 2026-11-28 UTC, the reviewer independently ran `spoke/run-all.cjs` with the spoke on CE `720b5874a` and CE main at `29597c5a7`. The runner reported `permissions PASS`, `receipt PASS`, `send PASS`, `returns PASS` and `all PASS`.
+
 **HONEST NON-PROOF.** The shared dev stack ran CE 0.1.13, below the bundle minimum. These checks used two databases and two installations on one PC with a self-signed certificate. They exercised application permissions. PostgreSQL row-level security, separate physical networks and mobile browser chrome remain unverified. Nothing was published.
