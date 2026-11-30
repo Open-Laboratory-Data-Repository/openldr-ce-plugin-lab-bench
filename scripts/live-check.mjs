@@ -27,7 +27,7 @@ async function invoke(entrypoint, input, token = operator) {
 }
 const accession = "BENCH-QA-" + Date.now();
 const genderOptions = await invoke("directory", { kind: "administrative-gender" });
-const gender = genderOptions.rows?.[0]?.code;
+const gender = genderOptions.rows?.find((row) => row.code === "female")?.code;
 assert.ok(gender, "CE must supply a registration sex choice");
 const patient = await invoke("registration", {
   facility,
@@ -39,7 +39,8 @@ const patient = await invoke("registration", {
 });
 assert.ok(patient.ref, patient.error);
 const registered = await invoke("patient_profile", { patientRef: patient.ref });
-assert.equal(registered.sex, gender);
+// CE projects FHIR Patient.gender into its warehouse sex column.
+assert.equal(registered.sex, "F");
 const order = { accession, tests: [test], facility, patientRef: patient.ref };
 if (process.env.BENCH_SECOND_TEST)
   order.tests.push(process.env.BENCH_SECOND_TEST);
