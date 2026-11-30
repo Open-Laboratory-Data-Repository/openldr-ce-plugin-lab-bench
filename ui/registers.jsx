@@ -6,6 +6,7 @@ import { Bleed } from "@/components/ui/bleed";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { LoadingState } from "@/components/ui/spinner";
 import { DirectoryField } from "./details";
 import { Heading } from "./controls";
@@ -33,14 +34,17 @@ export function Registration({ complete, fixedSite, cancel }) {
       birthDate: "",
       identifier: "",
     }),
+    [gender, setGender] = useState(""),
     [site, change] = useState(fixedSite || null),
     [busy, pending] = useState(false),
     [error, fail] = useState("");
+  const genders = useQuery("directory", { kind: "administrative-gender" });
+  const choices = genders.data?.rows || [];
   async function save() {
     pending(true);
     fail("");
     try {
-      complete(await invoke("registration", { ...form, facility: site.value }));
+      complete(await invoke("registration", { ...form, ...(gender && { gender }), facility: site.value }));
     } catch (e) {
       fail(e.message);
       pending(false);
@@ -76,6 +80,17 @@ export function Registration({ complete, fixedSite, cancel }) {
             set={(value) => set({ ...form, [k]: value })}
           />
         ))}
+        <div className="fieldpair">
+          <Label htmlFor="registration-sex">Sex (optional)</Label>
+          <Select value={gender} onValueChange={setGender} disabled={!choices.length}>
+            <SelectTrigger id="registration-sex"><SelectValue placeholder="Select sex" /></SelectTrigger>
+            <SelectContent>
+              {choices.map(({ code, display }) => <SelectItem key={code} value={code}>{display || code}</SelectItem>)}
+            </SelectContent>
+          </Select>
+          {gender && <Button type="button" variant="ghost" onClick={() => setGender("")}>Clear sex</Button>}
+          {genders.error && <p role="alert">{genders.error}</p>}
+        </div>
         {fixedSite ? <p>Receiving facility: {fixedSite.label}</p> : <DirectoryField
           kind="facility"
           label="Facility"
@@ -123,7 +138,7 @@ export function PatientProfile({ patient, createOrder, openCase }) {
         <dt>Birth date</dt>
         <dd>{profile.data?.birthDate || patient.birthDate || "Unrecorded"}</dd>
         <dt>Facility</dt>
-        <dd>{profile.data?.managingFacility?.display || "Unrecorded"}</dd>
+        <dd>{profile.data?.managingFacility?.name || profile.data?.managingFacility?.reference || "Unrecorded"}</dd>
       </dl>
       {profile.error && <p role="alert">{profile.error}</p>}
       <h3>Laboratory orders</h3>

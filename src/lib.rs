@@ -164,6 +164,9 @@ mod plugin {
                     "facilities.search",
                     json!({"q":q,"limit":limit,"offset":offset}),
                 ),
+                Some("administrative-gender") if op == "directory" => {
+                    crate::laboratory::administrative_genders()
+                }
                 Some("specimen-type") => {
                     let result = ce(
                         "valueset.expand",
