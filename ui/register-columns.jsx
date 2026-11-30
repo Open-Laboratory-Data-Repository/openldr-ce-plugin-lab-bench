@@ -24,7 +24,7 @@ const lists = {
     column(
       "facility",
       "Managing facility",
-      (row) => row.managingFacility?.display,
+      (row) => row.managingFacility?.name || row.managingFacility?.reference,
     ),
   ],
   orders: [

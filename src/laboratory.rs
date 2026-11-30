@@ -42,6 +42,16 @@ pub fn event(r: &Value, revision: i64, who: &Value, action: &str, note: &str) ->
         json!({"id":format!("{}:{revision}",r["id"].as_str().unwrap()),"specimen":r["id"],"facility":r["facility"],"revision":revision,"action":action,"note":note,"actor":who["displayName"],"actor_id":who["userId"]}),
     )
 }
+pub fn administrative_genders() -> Answer {
+    let result = ce(
+        "valueset.expand",
+        json!({
+            "url":"http://hl7.org/fhir/ValueSet/administrative-gender",
+            "count":100
+        }),
+    )?;
+    Ok(json!({"rows":result["expansion"]["contains"].as_array().cloned().unwrap_or_default()}))
+}
 pub fn register(v: &Value) -> Answer {
     let given = text(v, "given", 120)?;
     let family = text(v, "family", 120)?;
@@ -52,13 +62,30 @@ pub fn register(v: &Value) -> Answer {
     if date > Utc::now().date_naive() {
         return Err("Birth date is in the future.".into());
     }
+    let gender = match &v["gender"] {
+        Value::Null => None,
+        Value::String(code)
+            if administrative_genders()?["rows"]
+                .as_array()
+                .is_some_and(|rows| {
+                    rows.iter()
+                        .any(|row| row["code"].as_str() == Some(code.as_str()))
+                }) =>
+        {
+            Some(code)
+        }
+        _ => return Err("Choose a sex from the CE list.".into()),
+    };
     let site = ce("facilities.get", json!({"id":text(v,"facility",200)?}))?;
     let system = format!(
         "urn:openldr:lab-bench:patient-id:{}",
         site["id"].as_str().unwrap()
     );
     let key = hash(json!([system, identifier]));
-    let fingerprint = hash(json!([given, family, dob]));
+    let fingerprint = match gender {
+        Some(code) => hash(json!([given, family, dob, code])),
+        None => hash(json!([given, family, dob])),
+    };
     let claim = read(json!({"table":"registrations","where":[eq("id",&json!(key))],"limit":1}))?;
     if let Some(existing) = claim["rows"].get(0) {
         if existing["fingerprint"] != fingerprint {
@@ -80,7 +107,10 @@ pub fn register(v: &Value) -> Answer {
             json!({"id":key,"facility":site["id"],"fingerprint":fingerprint}),
         )])?;
     }
-    let person = json!({"resourceType":"Patient","id":key,"active":true,"name":[{"family":family,"given":[given]}],"birthDate":dob,"identifier":[{"system":system,"value":identifier}],"managingOrganization":{"reference":format!("Organization/{}",site["id"].as_str().unwrap()),"display":site["name"]}});
+    let mut person = json!({"resourceType":"Patient","id":key,"active":true,"name":[{"family":family,"given":[given]}],"birthDate":dob,"identifier":[{"system":system,"value":identifier}],"managingOrganization":{"reference":format!("Organization/{}",site["id"].as_str().unwrap()),"display":site["name"]}});
+    if let Some(code) = gender {
+        person["gender"] = json!(code);
+    }
     let answer = ce("patients.register", json!({"patient":person}))?;
     Ok(json!({"ref":answer["pluginRef"],"name":format!("{given} {family}"),"birthDate":dob}))
 }

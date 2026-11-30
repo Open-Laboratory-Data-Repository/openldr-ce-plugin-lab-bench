@@ -30,7 +30,7 @@ fn resources(r: &Value, test: &Value, n: i64) -> Result<(String, Vec<Value>), St
     let code = json!({"coding":codings,"text":r["assay"]});
     let mut records = vec![
         json!({"resourceType":"Specimen","id":sample_id,"subject":subject,"accessionIdentifier":{"value":r["accession"]},"identifier":[{"value":r["sample_label"].as_str().or(r["accession"].as_str())}]}),
-        json!({"resourceType":"ServiceRequest","id":order_id,"status":"completed","intent":"order","code":code,"subject":subject,"specimen":[sample],"requisition":{"value":r["accession"]}}),
+        json!({"resourceType":"ServiceRequest","id":order_id,"status":"completed","intent":"order","authoredOn":r["created_at"],"code":code,"subject":subject,"specimen":[sample],"requisition":{"value":r["accession"]}}),
     ];
     if r["sample_type"].is_object() {
         records[0]["type"] = json!({"coding":[r["sample_type"]]});

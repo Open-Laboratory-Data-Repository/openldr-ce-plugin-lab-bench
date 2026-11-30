@@ -26,14 +26,21 @@ async function invoke(entrypoint, input, token = operator) {
   return envelope.data;
 }
 const accession = "BENCH-QA-" + Date.now();
+const genderOptions = await invoke("directory", { kind: "administrative-gender" });
+const gender = genderOptions.rows?.find((row) => row.code === "female")?.code;
+assert.ok(gender, "CE must supply a registration sex choice");
 const patient = await invoke("registration", {
   facility,
   identifier: accession,
+  gender,
   given: "Synthetic",
   family: "Workflow",
   birthDate: "2000-01-01",
 });
 assert.ok(patient.ref, patient.error);
+const registered = await invoke("patient_profile", { patientRef: patient.ref });
+// CE projects FHIR Patient.gender into its warehouse sex column.
+assert.equal(registered.sex, "F");
 const order = { accession, tests: [test], facility, patientRef: patient.ref };
 if (process.env.BENCH_SECOND_TEST)
   order.tests.push(process.env.BENCH_SECOND_TEST);
@@ -102,6 +109,9 @@ async function issue(edition) {
   assert.equal(published.edition, edition, published.error);
   const specimen = await invoke("specimen", { id });
   revision = specimen.row.revision;
+  const profile = await invoke("patient_profile", { patientRef: patient.ref });
+  assert.ok(specimen.row.created_at);
+  assert.equal(Date.parse(profile.lastRequestAt), Date.parse(specimen.row.created_at));
   const signed = await invoke("edition_latest", { id });
   assert.equal(signed.report_id, published.reportId);
   return signed;
